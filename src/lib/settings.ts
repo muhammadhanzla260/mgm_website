@@ -1,4 +1,4 @@
-import { eq, inArray } from 'drizzle-orm';
+﻿import { eq, inArray } from 'drizzle-orm';
 import { db, schema } from '../db/client';
 import { cached, invalidate } from './cache';
 
@@ -13,7 +13,7 @@ export const DEFAULTS = {
     signInUrl: 'https://app.renthatch.org/',
     notifyEmail: '',
     footerText:
-      'Rock wall, Eurobungee, and human gyroscope rentals for school events, church gatherings, festivals, corporate celebrations, and private parties.',
+      'Rock wall, Eurobungee, human gyroscope, and LED screen rentals for school events, church gatherings, festivals, corporate celebrations, and private parties.',
     ticker: [
       'School events',
       'Church gatherings',
@@ -33,13 +33,13 @@ export const DEFAULTS = {
     ],
   },
   home: {
-    seoTitle: 'MGM Fun | Rock Wall, Eurobungee & Gyroscope Rentals',
+    seoTitle: 'MGM Fun | Rock Wall, Eurobungee, Gyroscope & LED Screen Rentals',
     seoDescription:
-      'Rent a mobile rock wall, Eurobungee, or human gyroscope for school events, church gatherings, festivals, corporate celebrations, and private parties.',
+      'Rent a mobile rock wall, Eurobungee, human gyroscope, or 17 x 10 ft LED screen for school events, church gatherings, festivals, corporate celebrations, and private parties.',
     eyebrow: 'MGM Fun • Event rentals',
     titleLine1: 'Big thrills.',
     titleLine2: 'Unforgettable events.',
-    lead: 'Climb, jump, and spin with our rock wall, Eurobungee, and human gyroscope. Make your next school event, church gathering, festival, corporate celebration, or private party one to remember.',
+    lead: 'Climb, jump, and spin with our rock wall, Eurobungee, and human gyroscope, and put it all on the big screen with our LED screen. Make your next school event, church gathering, festival, corporate celebration, or private party one to remember.',
     rentalsEyebrow: 'Our rentals',
     rentalsTitle: 'Climb, jump, and spin',
     rentalsLead: 'Ask about one attraction or a combination for your event.',
@@ -50,7 +50,7 @@ export const DEFAULTS = {
     stepsTitle: 'From your idea to event day',
     steps: [
       { title: 'Tell us your plans', text: 'Share your event date, location, start and end times, and expected attendance.' },
-      { title: 'Choose your fun', text: 'Pick one attraction or a combination: rock wall, Eurobungee, human gyroscope.' },
+      { title: 'Choose your fun', text: 'Pick one attraction or a combination: rock wall, Eurobungee, human gyroscope, LED screen.' },
       { title: 'Confirm the details', text: 'We follow up with availability and pricing, and confirm when your rental is reserved.' },
     ],
     faqEyebrow: 'FAQs',
@@ -64,10 +64,10 @@ export const DEFAULTS = {
   },
   rentalsPage: {
     seoTitle: 'Event Attraction Rentals | MGM Fun',
-    seoDescription: 'Rock wall, Eurobungee, and human gyroscope rentals from MGM Fun.',
+    seoDescription: 'Rock wall, Eurobungee, human gyroscope, and LED screen rentals from MGM Fun.',
     eyebrow: 'Rentals',
     title: 'Choose Your Next Adventure',
-    lead: 'Rock wall, Eurobungee, and human gyroscope rentals from MGM Fun.',
+    lead: 'Rock wall, Eurobungee, human gyroscope, and LED screen rentals from MGM Fun.',
     intro:
       'Bring interactive fun to school events, church gatherings, festivals, corporate events, and private parties. Explore our attractions and ask us about availability for your date.',
     heroImageId: null as number | null,
@@ -84,11 +84,11 @@ export const DEFAULTS = {
   aboutPage: {
     seoTitle: 'About Us | MGM Fun',
     seoDescription:
-      'MGM Fun is a party rental company offering interactive attractions: a mobile rock wall, Eurobungee, and human gyroscope.',
+      'MGM Fun is a party rental company offering interactive attractions and event equipment: a mobile rock wall, Eurobungee, human gyroscope, and LED screen.',
     eyebrow: 'About us',
     title: 'About MGM Fun',
     lead: 'Mechanical Gaming Machines are Fun! Memorable attractions. More reasons to celebrate.',
-    body: 'MGM Fun is a party rental company offering three interactive attractions: a mobile rock wall, Eurobungee, and human gyroscope. We help event organizers bring climbing, jumping, and spinning fun to their celebrations.',
+    body: 'MGM Fun is a party rental company offering a mobile rock wall, Eurobungee, human gyroscope, and a 17 x 10 ft LED screen. We help event organizers bring climbing, jumping, and spinning fun to their celebrations, and put their big moments on the big screen.',
     planTitle: 'Fun for your gathering',
     planText:
       'Planning a school celebration, church event, festival, corporate gathering, or private party? Tell us what you have in mind. We’ll discuss equipment availability, site requirements, and a quote tailored to your event.',
@@ -105,7 +105,7 @@ export const DEFAULTS = {
   },
   contactPage: {
     seoTitle: 'Request a Quote | MGM Fun',
-    seoDescription: 'Let’s bring the fun to your next event. Request a rock wall, Eurobungee, or human gyroscope rental quote.',
+    seoDescription: 'Let’s bring the fun to your next event. Request a rock wall, Eurobungee, human gyroscope, or LED screen rental quote.',
     eyebrow: 'Contact us',
     title: 'Request an Event Rental Quote',
     lead: 'Let’s bring the fun to your next event.',

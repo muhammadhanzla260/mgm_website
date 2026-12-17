@@ -1,4 +1,4 @@
----
+﻿---
 import { and, asc, eq, ne } from 'drizzle-orm';
 import { db, schema } from '../../../db/client';
 import Field from '../../../components/admin/Field.astro';
@@ -24,6 +24,7 @@ const ICONS: { value: ProductIcon; label: string }[] = [
   { value: 'climb', label: 'Climbing' },
   { value: 'bungee', label: 'Jumping' },
   { value: 'spin', label: 'Spinning' },
+  { value: 'screen', label: 'Screen' },
   { value: 'star', label: 'Star' },
 ];
 const ACCENTS: { value: Accent; label: string; color: string }[] = [

@@ -1,4 +1,4 @@
-// Loads the starting content (text from the previous site and its photos in seed/images).
+﻿// Loads the starting content (text from the previous site and its photos in seed/images).
 // Runs only on an empty database. `npm run seed -- --force` wipes content first (never quotes or users).
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -37,6 +37,8 @@ const PHOTOS: Record<string, string> = {
   'event-corporate': 'Colleagues climb the rock wall at a company picnic',
   'event-private-party': 'A boy bounces on the Eurobungee at an elegant garden party',
   'faq-event-planning': 'An MGM Fun team member with a clipboard talks with a guest at a park event',
+  'led-screen-night': 'The 17 x 10 ft LED screen on a lit truss stage at an evening garden event',
+  'led-screen-day': 'The 17 x 10 ft LED screen on a truss stage with speakers on a sunny lawn',
 };
 
 const m: Record<string, Media> = {};
@@ -92,6 +94,22 @@ const PRODUCTS = [
     card: 'card-human-gyroscope',
     hero: 'hero-gyroscope-park',
   },
+  {
+    slug: 'led-screen-rental',
+    name: 'LED Screen',
+    summary: 'A 17 x 10 ft LED screen for events, live shows, and outdoor gatherings.',
+    tagline: 'Put your event on the big screen.',
+    description:
+      'Show videos, slideshows, announcements, or a movie on MGM Fun’s 17 x 10 ft LED screen. It makes a striking centerpiece for festivals, school events, church gatherings, corporate events, and private parties, day or night.\n\nPair it with one of our attractions, or rent it on its own for a live show or outdoor movie night.',
+    highlights: ['17 x 10 ft LED screen', 'For events, live shows, and outdoor gatherings', 'Videos, slideshows, announcements, or movies'],
+    planTitle: 'Plan your LED screen setup',
+    planText:
+      'Tell us your event date, location, times, and what you’d like to show. We’ll confirm availability and discuss setup space, power, content, and your rental quote.',
+    icon: 'screen' as const,
+    accent: 'blue' as const,
+    card: 'led-screen-night',
+    hero: 'led-screen-day',
+  },
 ];
 
 const productIds: Record<string, number> = {};
@@ -124,7 +142,7 @@ await db().insert(schema.eventTypes).values([
 ]);
 
 const FAQS = [
-  ['What can I rent?', 'MGM Fun currently offers a mobile rock wall, Eurobungee, and human gyroscope. Ask about one attraction or a combination for your event.'],
+  ['What can I rent?', 'MGM Fun currently offers a mobile rock wall, Eurobungee, human gyroscope, and a 17 x 10 ft LED screen. Ask about one or a combination for your event.'],
   ['How do I get a quote?', 'Send your event date, location, start and end times, expected attendance, and equipment preferences through our quote form. We’ll follow up with availability and pricing.'],
   ['How much space does each attraction need?', 'Setup and clearance needs vary by equipment and site. Share photos or a site plan so our team can confirm the space and access requirements before you book.'],
   ['Who can participate?', 'Participant requirements vary by attraction. Ask our team about the applicable age, height, weight, and other operating requirements when planning your event.'],

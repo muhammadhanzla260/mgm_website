@@ -205,6 +205,9 @@ p { margin: 0; text-wrap: pretty; }
 /* Product cards */
 .cards { display: grid; gap: 28px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
 .cards.narrow { max-width: 860px; }
+/* 4, 8… rentals: 2 per row on tablets, 4 per row on wide screens, never a lone card. */
+@media (min-width: 600px) { .cards.quad { grid-template-columns: repeat(2, 1fr); } }
+@media (min-width: 1180px) { .cards.quad { grid-template-columns: repeat(4, 1fr); gap: 22px; } }
 .card {
   position: relative; display: flex; flex-direction: column; height: 100%; overflow: hidden;
   border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--white); color: var(--ink);

@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+﻿import { sql } from 'drizzle-orm';
 import {
   boolean,
   index,
@@ -71,7 +71,7 @@ export const media = pgTable('media', {
 });
 
 export type Accent = 'blue' | 'yellow' | 'orange';
-export type ProductIcon = 'climb' | 'bungee' | 'spin' | 'star';
+export type ProductIcon = 'climb' | 'bungee' | 'spin' | 'screen' | 'star';
 
 /** Rental attractions. Each has its own page at /<slug>. */
 export const products = pgTable('products', {

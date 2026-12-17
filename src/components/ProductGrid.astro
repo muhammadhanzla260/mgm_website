@@ -24,7 +24,7 @@ const { products, eyebrow, title, lead, tint = true, id = 'rentals' } = Astro.pr
           </div>
           {lead && <p class="lead">{lead}</p>}
         </div>
-        <ul class:list={['cards', { narrow: products.length < 3 }]} role="list" style="list-style:none;margin:0;padding:0">
+        <ul class:list={['cards', { narrow: products.length < 3, quad: products.length % 4 === 0 }]} role="list" style="list-style:none;margin:0;padding:0">
           {products.map((p) => <li><ProductCard product={p} /></li>)}
         </ul>
       </div>
