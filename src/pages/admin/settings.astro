@@ -1,0 +1,77 @@
+﻿---
+import SectionForm from '../../components/admin/SectionForm.astro';
+import Admin from '../../layouts/Admin.astro';
+import { allMedia, withFlash } from '../../lib/admin';
+import { readSection, SITE_SECTION } from '../../lib/admin-pages';
+import { mailConfigured, sendMail } from '../../lib/email';
+import { getSetting, saveSetting } from '../../lib/settings';
+
+let values: Record<string, unknown> = await getSetting('site');
+let errors: Record<string, string> = {};
+let mailError = '';
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  if (form.get('action') === 'test-email') {
+    const to = String(values.notifyEmail ?? '');
+    try {
+      if (!to) throw new Error('Save an email address under “Send new quote requests to” first.');
+      await sendMail({
+        to,
+        subject: 'MGM Fun website: test email',
+        text: 'This is a test from your website admin. New quote requests will arrive at this address.',
+      });
+      return Astro.redirect(withFlash('/admin/settings', `Test email sent to ${to}. Check the inbox (and spam folder).`), 303);
+    } catch (err) {
+      mailError = `The test email could not be sent: ${(err as Error).message}`;
+      Astro.response.status = 502;
+    }
+  } else {
+    const res = await readSection(SITE_SECTION, form, values);
+    values = res.value;
+    errors = res.errors;
+    if (!Object.keys(errors).length) {
+      await saveSetting('site', res.value as never);
+      return Astro.redirect(withFlash('/admin/settings', 'Settings saved.'), 303);
+    }
+    Astro.response.status = 422;
+  }
+}
+const library = await allMedia();
+const mailOk = mailConfigured();
+---
+
+<Admin title="Site settings" section="settings">
+  <div class="a-head">
+    <div>
+      <h1>Site settings</h1>
+      <p>{SITE_SECTION.description}</p>
+    </div>
+  </div>
+  {Object.keys(errors).length > 0 && <p class="alert" role="alert">Please fix the {Object.keys(errors).length === 1 ? 'field' : 'fields'} marked below.</p>}
+  {mailError && <p class="alert" role="alert">{mailError}</p>}
+
+  <section class="card" style="margin-bottom:16px">
+    <h2>Quote emails</h2>
+    {
+      mailOk ? (
+        <>
+          <p class="help">
+            Email sending is set up. {values.notifyEmail ? <>Requests go to <strong>{String(values.notifyEmail)}</strong>.</> : 'Add an address below to receive requests.'}
+          </p>
+          <form method="post">
+            <input type="hidden" name="action" value="test-email" />
+            <button class="btn" type="submit" disabled={!values.notifyEmail}>Send a test email</button>
+          </form>
+        </>
+      ) : (
+        <p class="help" style="margin:0">
+          Email sending isn’t set up on the server yet, so requests are only saved in Quote requests. Your web developer adds the mailbox
+          details on the server.
+        </p>
+      )
+    }
+  </section>
+
+  <SectionForm section={SITE_SECTION} values={values} errors={errors} library={library} submitLabel="Save settings" />
+</Admin>

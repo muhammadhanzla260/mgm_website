@@ -1,0 +1,61 @@
+---
+import '../../styles/admin.css';
+import Field from '../../components/admin/Field.astro';
+import { createSession, login, SESSION_COOKIE } from '../../lib/auth';
+import { clientIp, safeAdminPath } from '../../lib/request';
+import { str } from '../../lib/text';
+
+const next = safeAdminPath(Astro.url.searchParams.get('next'));
+if (Astro.locals.user) return Astro.redirect(next, 303);
+
+let email = '';
+let error = '';
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  email = str(form, 'email', 200);
+  const password = String(form.get('password') ?? '').slice(0, 200);
+  if (!email || !password) {
+    error = 'Enter your email and password.';
+  } else {
+    const res = await login(email, password, clientIp(Astro.request, Astro.clientAddress));
+    if (res.ok) {
+      const { token, expiresAt } = await createSession(res.user.id);
+      Astro.cookies.set(SESSION_COOKIE, token, {
+        path: '/',
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: import.meta.env.PROD,
+        expires: expiresAt,
+      });
+      return Astro.redirect(next, 303);
+    }
+    error = res.error;
+  }
+  Astro.response.status = 401;
+}
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="icon" href="/favicon.png" type="image/png" />
+    <title>Sign in · MGM Fun admin</title>
+  </head>
+  <body class="login">
+    <main class="card">
+      <img src="/mgm-fun-logo.png" alt="MGM Fun" width="147" height="48" />
+      <h1>Sign in to edit your website</h1>
+      <p class="help" style="margin-top:6px">Use the email and password your admin account was set up with.</p>
+      {error && <p class="alert" role="alert">{error}</p>}
+      <form method="post" class="stack">
+        <Field name="email" label="Email" type="email" value={email} autocomplete="username" required />
+        <Field name="password" label="Password" type="password" autocomplete="current-password" required />
+        <button class="btn primary" type="submit">Sign in</button>
+      </form>
+      <p class="help" style="margin:16px 0 0">Forgot your password? Ask your web developer to reset it.</p>
+    </main>
+  </body>
+</html>

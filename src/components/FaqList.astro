@@ -1,0 +1,24 @@
+---
+import { paragraphs } from '../lib/text';
+
+interface Props {
+  faqs: { id: number; question: string; answer: string }[];
+  page?: boolean;
+}
+const { faqs, page = false } = Astro.props;
+---
+
+<div class:list={['faq-list', { page }]}>
+  {
+    faqs.map((f, i) => (
+      <details class="faq-item" name="faq" open={i === 0}>
+        <summary>{f.question}</summary>
+        <div class="answer">
+          {paragraphs(f.answer).map((p) => (
+            <p>{p}</p>
+          ))}
+        </div>
+      </details>
+    ))
+  }
+</div>

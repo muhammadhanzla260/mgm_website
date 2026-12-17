@@ -1,0 +1,35 @@
+---
+import type { Media } from '../lib/media';
+import Img from './Img.astro';
+import Title from './Title.astro';
+
+interface Props {
+  eyebrow?: string;
+  title: string;
+  lead?: string;
+  media?: Media | null;
+  accent?: 'yellow' | 'blue' | 'orange';
+}
+const { eyebrow, title, lead, media, accent = 'yellow' } = Astro.props;
+const frame = accent === 'yellow' ? 'hero-frame' : `hero-frame ${accent}`;
+---
+
+<section class:list={['page-hero on-dark', { 'has-photo': !!media }]}>
+  <div class="wrap page-hero-in">
+    <div>
+      {eyebrow && <p class="eyebrow">{eyebrow}</p>}
+      <h1><Title text={title} /></h1>
+      {lead && <p class="lead">{lead}</p>}
+      <slot />
+    </div>
+    {
+      media && (
+        <div class={frame}>
+          <div class="photo">
+            <Img media={media} sizes="(min-width: 900px) 46vw, 92vw" priority />
+          </div>
+        </div>
+      )
+    }
+  </div>
+</section>

@@ -1,0 +1,74 @@
+---
+/** Renders the fields of a page-text section (see lib/admin-pages.ts). */
+import Field from './Field.astro';
+import PhotoField from './PhotoField.astro';
+import { STEP_ROWS, type Section, type Step } from '../../lib/admin-pages';
+import type { Media } from '../../lib/media';
+
+interface Props {
+  section: Section;
+  values: Record<string, unknown>;
+  errors: Record<string, string>;
+  library: Media[];
+  submitLabel?: string;
+}
+const { section, values, errors, library, submitLabel = 'Save changes' } = Astro.props;
+const text = (name: string) => {
+  const v = values[name];
+  return Array.isArray(v) ? v.join('\n') : typeof v === 'string' ? v : '';
+};
+const steps = (values.steps as Step[] | undefined) ?? [];
+---
+
+<form method="post" enctype="multipart/form-data" data-track>
+  {
+    section.groups.map((g) => (
+      <section class="card stack">
+        <div>
+          <h2>{g.title}</h2>
+          {g.help && <p class="help">{g.help}</p>}
+        </div>
+        {g.fields.map((f) => {
+          const type = f.type ?? 'text';
+          if (type === 'photo') {
+            const id = values[f.name] as number | null;
+            return <PhotoField name={f.name} label={f.label} hint={f.hint} current={library.find((m) => m.id === id) ?? null} library={library} error={errors[f.name]} />;
+          }
+          if (type === 'steps') {
+            return (
+              <fieldset class="stack">
+                <legend class="lbl">{f.label}</legend>
+                {f.hint && <span class="hint">{f.hint}</span>}
+                {Array.from({ length: STEP_ROWS }, (_, i) => (
+                  <div class="grid2" style="padding:12px;border:1px solid var(--a-line);border-radius:10px">
+                    <Field name={`steps_${i}_title`} label={`Step ${i + 1} title`} value={steps[i]?.title} maxlength={120} />
+                    <Field name={`steps_${i}_text`} label={`Step ${i + 1} text`} type="textarea" rows={2} value={steps[i]?.text} maxlength={600} />
+                  </div>
+                ))}
+              </fieldset>
+            );
+          }
+          return (
+            <Field
+              name={f.name}
+              label={f.label}
+              hint={f.hint}
+              value={text(f.name)}
+              error={errors[f.name]}
+              required={f.required}
+              rows={f.rows ?? 4}
+              type={type === 'lines' || type === 'textarea' ? 'textarea' : type === 'email' ? 'email' : type === 'url' ? 'url' : 'text'}
+            />
+          );
+        })}
+      </section>
+    ))
+  }
+  <div class="savebar">
+    <p>Changes show on the website as soon as you save.</p>
+    <div class="row">
+      {section.view && <a class="btn" href={section.view} target="_blank" rel="noopener">View page ↗</a>}
+      <button class="btn primary" type="submit">{submitLabel}</button>
+    </div>
+  </div>
+</form>

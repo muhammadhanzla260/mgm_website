@@ -1,0 +1,34 @@
+---
+import { mediaSrcset, mediaUrl, type Media } from '../lib/media';
+
+interface Props {
+  media: Media | null;
+  /** How wide the image shows on screen, e.g. "(min-width: 900px) 50vw, 100vw". */
+  sizes: string;
+  alt?: string;
+  /** Above-the-fold images load immediately. */
+  priority?: boolean;
+  class?: string;
+}
+
+const { media, sizes, alt, priority = false, class: cls } = Astro.props;
+---
+
+{
+  media ? (
+    <img
+      class={cls}
+      src={mediaUrl(media, 1200)}
+      srcset={mediaSrcset(media)}
+      sizes={sizes}
+      width={media.width}
+      height={media.height}
+      alt={alt ?? media.alt}
+      loading={priority ? 'eager' : 'lazy'}
+      decoding={priority ? 'sync' : 'async'}
+      fetchpriority={priority ? 'high' : undefined}
+    />
+  ) : (
+    <span class:list={['img-missing', cls]} aria-hidden="true" />
+  )
+}

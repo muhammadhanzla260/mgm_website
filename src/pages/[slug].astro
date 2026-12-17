@@ -1,0 +1,92 @@
+---
+import FaqList from '../components/FaqList.astro';
+import Img from '../components/Img.astro';
+import PageHero from '../components/PageHero.astro';
+import ProductGrid from '../components/ProductGrid.astro';
+import QuoteBand from '../components/QuoteBand.astro';
+import Base from '../layouts/Base.astro';
+import { productBySlug, publishedFaqs, publishedProducts } from '../lib/content';
+import { getSetting } from '../lib/settings';
+import { paragraphs } from '../lib/text';
+
+const product = await productBySlug(Astro.params.slug ?? '');
+if (!product) return Astro.rewrite('/404');
+
+const [others, faqs, quoteBand] = await Promise.all([
+  publishedProducts().then((ps) => ps.filter((p) => p.id !== product.id)),
+  publishedFaqs(),
+  getSetting('quoteBand'),
+]);
+const quoteHref = `/contactus?equipment=${encodeURIComponent(product.slug)}`;
+const title = product.seoTitle || `${product.name} Rental | MGM Fun`;
+const description = product.seoDescription || product.summary;
+// Gallery shows the photos not already used at the top of the page.
+const gallery = product.gallery.filter((m) => m.id !== product.hero?.id);
+const body = paragraphs(product.description);
+---
+
+<Base title={title} description={description} path={`/${product.slug}`} current="/rentals" image={product.hero}>
+  <PageHero eyebrow="Rentals" title={product.name} lead={product.tagline} media={product.hero} accent={product.accent}>
+    <div class="btn-row">
+      <a class="btn btn-primary" href={quoteHref}>Request a Quote <span class="arr" aria-hidden="true">→</span></a>
+      <a class="btn btn-light" href="/rentals">View All Rentals</a>
+    </div>
+  </PageHero>
+
+  <section class="section" aria-label={`About the ${product.name}`}>
+    <div class="wrap detail-grid">
+      <div class="detail-body">
+        <p class="eyebrow" style="margin-bottom:14px">{product.name}</p>
+        {body.map((p) => <p>{p}</p>)}
+        {product.highlights.length > 0 && (
+          <ul class="highlights">
+            {product.highlights.map((h) => <li>{h}</li>)}
+          </ul>
+        )}
+      </div>
+      <div class="plan-card">
+        <h2>{product.planTitle || `Plan your ${product.name} experience`}</h2>
+        <p>{product.planText || 'Tell us your event date, location, times, and expected attendance. We’ll confirm availability, setup needs, and your rental quote.'}</p>
+        <div class="btn-row">
+          <a class="btn btn-primary" href={quoteHref}>Request a Quote <span class="arr" aria-hidden="true">→</span></a>
+          <a class="btn btn-outline" href="/rentals">View All Rentals</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  {
+    gallery.length > 0 && (
+      <section class="section tint" aria-labelledby="gallery-title">
+        <div class="wrap">
+          <h2 class="h2" id="gallery-title" style="margin-bottom:32px">{product.name} photos</h2>
+          <div class="gallery">
+            {gallery.map((m) => (
+              <div class="photo"><Img media={m} sizes="(min-width: 1000px) 380px, (min-width: 600px) 45vw, 92vw" /></div>
+            ))}
+          </div>
+        </div>
+      </section>
+    )
+  }
+
+  <ProductGrid products={others} eyebrow="Our rentals" title="More ways to play" tint={gallery.length === 0} id="more" />
+
+  {
+    faqs.length > 0 && (
+      <section class="section" aria-labelledby="faq-title">
+        <div class="wrap faq-grid">
+          <div>
+            <p class="eyebrow">FAQs</p>
+            <h2 class="h2" id="faq-title">Before you book</h2>
+            <p class="lead" style="margin:16px 0 24px">Quick answers before you request a quote.</p>
+            <a class="btn btn-outline" href="/faqs">See all FAQs</a>
+          </div>
+          <FaqList faqs={faqs.slice(0, 3)} />
+        </div>
+      </section>
+    )
+  }
+
+  <QuoteBand band={quoteBand} href={quoteHref} />
+</Base>

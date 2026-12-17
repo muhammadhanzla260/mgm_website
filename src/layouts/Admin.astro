@@ -1,0 +1,118 @@
+---
+import '../styles/admin.css';
+import { count, eq } from 'drizzle-orm';
+import { db, schema } from '../db/client';
+import { flashFrom } from '../lib/admin';
+
+interface Props {
+  title: string;
+  /** Nav item to highlight. */
+  section?: string;
+}
+const { title, section } = Astro.props;
+const user = Astro.locals.user;
+const flash = flashFrom(Astro.url);
+const [{ n: newQuotes }] = await db().select({ n: count() }).from(schema.quotes).where(eq(schema.quotes.status, 'new'));
+
+const nav = [
+  { id: 'dashboard', href: '/admin', label: 'Dashboard' },
+  { id: 'quotes', href: '/admin/quotes', label: 'Quote requests', count: newQuotes },
+  { sep: true },
+  { id: 'products', href: '/admin/products', label: 'Rentals' },
+  { id: 'slides', href: '/admin/slides', label: 'Homepage slides' },
+  { id: 'events', href: '/admin/events', label: 'Event types' },
+  { id: 'faqs', href: '/admin/faqs', label: 'FAQs' },
+  { id: 'pages', href: '/admin/pages', label: 'Page text' },
+  { id: 'media', href: '/admin/media', label: 'Photos' },
+  { sep: true },
+  { id: 'settings', href: '/admin/settings', label: 'Site settings' },
+  { id: 'account', href: '/admin/account', label: 'My account' },
+] as const;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="icon" href="/favicon.png" type="image/png" />
+    <title>{title} · MGM Fun admin</title>
+  </head>
+  <body>
+    <div class="a-shell">
+      <aside class="a-side">
+        <details>
+          <summary class="brand">
+            <a href="/admin">MGM Fun admin</a>
+            <span class="menu-btn">Menu</span>
+          </summary>
+          <div class="menu">
+            <nav aria-label="Admin">
+              <ul>
+                {
+                  nav.map((item) =>
+                    'sep' in item ? (
+                      <li class="sep" role="presentation" />
+                    ) : (
+                      <li>
+                        <a href={item.href} aria-current={section === item.id ? 'page' : undefined}>
+                          <span>{item.label}</span>
+                          {'count' in item && item.count > 0 && <span class="count" aria-label={`${item.count} new`}>{item.count}</span>}
+                        </a>
+                      </li>
+                    ),
+                  )
+                }
+                <li class="sep" role="presentation" />
+                <li><a href="/" target="_blank" rel="noopener">View website ↗</a></li>
+                <li>
+                  <form method="post" action="/admin/logout">
+                    <button type="submit">Sign out</button>
+                  </form>
+                </li>
+              </ul>
+            </nav>
+            {user && <p class="who">Signed in as {user.name}</p>}
+          </div>
+        </details>
+      </aside>
+      <main class="a-main" id="main">
+        {
+          flash && (
+            <p class="flash" role="status">
+              <span aria-hidden="true">✓</span> {flash}
+            </p>
+          )
+        }
+        <slot />
+      </main>
+    </div>
+    <script>
+      // Menu is always open on wide screens; a toggle on phones.
+      const d = document.querySelector<HTMLDetailsElement>('.a-side details');
+      const mq = matchMedia('(min-width: 900px)');
+      const sync = () => d && (d.open = mq.matches);
+      sync();
+      mq.addEventListener('change', sync);
+      d?.querySelector('summary')?.addEventListener('click', (e) => {
+        if (mq.matches) e.preventDefault();
+      });
+      // Ask before destructive actions: <form data-confirm="Delete this?">
+      document.addEventListener('submit', (e) => {
+        const f = e.target as HTMLFormElement;
+        const msg = (e.submitter as HTMLElement | null)?.dataset.confirm ?? f.dataset.confirm;
+        if (msg && !confirm(msg)) e.preventDefault();
+      });
+      // Warn before leaving a form with unsaved changes.
+      let dirty = false;
+      document.querySelectorAll('form[data-track]').forEach((f) => {
+        f.addEventListener('input', () => (dirty = true));
+        f.addEventListener('submit', () => (dirty = false));
+      });
+      addEventListener('beforeunload', (e) => {
+        if (dirty) e.preventDefault();
+      });
+    </script>
+  </body>
+</html>

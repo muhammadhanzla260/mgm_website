@@ -1,0 +1,25 @@
+---
+import type { ProductView } from '../lib/content';
+import Icon from './Icon.astro';
+import Img from './Img.astro';
+
+interface Props {
+  product: ProductView;
+  headingLevel?: 'h2' | 'h3';
+}
+const { product: p, headingLevel = 'h3' } = Astro.props;
+const H = headingLevel;
+const badge = p.accent === 'yellow' ? 'badge yellow' : p.accent === 'orange' ? 'badge orange' : 'badge';
+---
+
+<a class="card" href={`/${p.slug}`}>
+  <div class="photo">
+    <Img media={p.card} sizes="(min-width: 1000px) 380px, (min-width: 700px) 45vw, 92vw" />
+  </div>
+  <div class="card-body">
+    <span class={badge}><Icon name={p.icon} size={26} /></span>
+    <H>{p.name}</H>
+    <p>{p.summary}</p>
+    <span class="more">Explore {p.name} <span aria-hidden="true">→</span></span>
+  </div>
+</a>

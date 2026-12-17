@@ -1,0 +1,255 @@
+---
+import Icon from '../components/Icon.astro';
+import Img from '../components/Img.astro';
+import PageHero from '../components/PageHero.astro';
+import Base from '../layouts/Base.astro';
+import { publishedProducts } from '../lib/content';
+import { quoteRateLimited, readQuote, saveQuote, validateQuote, type QuoteErrors, type QuoteInput } from '../lib/quotes';
+import { clientIp } from '../lib/request';
+import { getSettings } from '../lib/settings';
+
+const { contactPage: pg, site } = await getSettings(['contactPage', 'site']);
+const products = await publishedProducts();
+const names = products.map((p) => p.name);
+
+const empty: QuoteInput = {
+  name: '', email: '', phone: '', company: '', eventType: '', eventDate: '', startTime: '', endTime: '',
+  address: '', city: '', state: '', zip: '', attendance: '', equipment: [], power: '', surface: '',
+  taxExempt: '', details: '', comments: '',
+};
+let values: QuoteInput = { ...empty };
+let errors: QuoteErrors = {};
+let failure = '';
+const sent = Astro.url.searchParams.get('sent') === '1';
+
+const pre = Astro.url.searchParams.get('equipment');
+const preProduct = products.find((p) => p.slug === pre);
+if (preProduct) values.equipment = [preProduct.name];
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  values = readQuote(form, names);
+  if (String(form.get('website') ?? '') !== '') {
+    // Honeypot filled in: pretend success, store nothing.
+    return Astro.redirect('/contactus?sent=1', 303);
+  }
+  errors = validateQuote(values);
+  if (Object.keys(errors).length === 0) {
+    const ip = clientIp(Astro.request, Astro.clientAddress);
+    if (await quoteRateLimited(ip)) {
+      failure = 'We received several requests from your connection in a short time. Please wait a few minutes and try again, or contact us directly.';
+    } else {
+      try {
+        await saveQuote(values);
+        return Astro.redirect('/contactus?sent=1#form', 303);
+      } catch (err) {
+        console.error('Saving quote failed', err);
+        failure = 'Something went wrong on our side and your request was not sent. Please try again in a minute.';
+      }
+    }
+  }
+  Astro.response.status = Object.keys(errors).length ? 422 : failure ? 503 : 200;
+}
+
+const errorList = Object.entries(errors) as [keyof QuoteInput, string][];
+const fieldLabel: Partial<Record<keyof QuoteInput, string>> = {
+  name: 'Your name', email: 'Email', phone: 'Phone', eventDate: 'Event date', attendance: 'Expected attendance',
+  endTime: 'End time', details: 'Event details or questions',
+};
+const err = (k: keyof QuoteInput) => errors[k];
+const describedBy = (k: keyof QuoteInput) => (errors[k] ? `${k}-err` : undefined);
+const today = new Date().toISOString().slice(0, 10);
+---
+
+<Base title={pg.seoTitle} description={pg.seoDescription} path="/contactus" current="/contactus" noindex={sent}>
+  <PageHero eyebrow={pg.eyebrow} title={pg.title} lead={pg.lead} />
+
+  <section class="section tint" id="form">
+    <div class="wrap quote-layout">
+      <div>
+        <h2 class="h2" style="font-size:clamp(26px,3.5vw,34px)">Tell us about your event</h2>
+        <p class="lead" style="margin-top:12px">{pg.intro}</p>
+        <div class="notice"><Icon name="info" /><p>{pg.notice}</p></div>
+        {(site.phone || site.email) && (
+          <p style="margin-top:20px;color:var(--ink-muted)">
+            Prefer to talk? {site.phone && <a href={`tel:${site.phone.replace(/[^\d+]/g, '')}`}>{site.phone}</a>}
+            {site.phone && site.email && ' · '}
+            {site.email && <a href={`mailto:${site.email}`}>{site.email}</a>}
+          </p>
+        )}
+      </div>
+
+      <div class="form-card">
+        {
+          sent ? (
+            <div class="thanks" role="status">
+              <div class="tick"><Icon name="check" size={44} /></div>
+              <h2>{pg.thanksTitle}</h2>
+              <p>{pg.thanksText}</p>
+              <a class="btn btn-outline" href="/rentals">Explore our rentals</a>
+            </div>
+          ) : (
+            <form method="post" action="/contactus#form" novalidate>
+              {failure && (
+                <div class="form-errors" role="alert"><p>{failure}</p></div>
+              )}
+              {errorList.length > 0 && (
+                <div class="form-errors" role="alert" tabindex="-1" id="form-errors">
+                  <h2>Please check {errorList.length === 1 ? 'one thing' : `${errorList.length} things`}</h2>
+                  <ul>
+                    {errorList.map(([k, msg]) => (
+                      <li><a href={`#${k}`}>{fieldLabel[k] ?? k}: {msg}</a></li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <p style="margin:0 0 20px;color:var(--ink-muted);font-size:14px">Fields marked * are required.</p>
+
+              <fieldset>
+                <legend>You</legend>
+                <div class="fields">
+                  <div class="field">
+                    <label for="name">Your name *</label>
+                    <input id="name" name="name" autocomplete="name" required value={values.name} aria-invalid={err('name') ? 'true' : undefined} aria-describedby={describedBy('name')} />
+                    {err('name') && <p class="err" id="name-err">{err('name')}</p>}
+                  </div>
+                  <div class="field">
+                    <label for="email">Email *</label>
+                    <input id="email" name="email" type="email" autocomplete="email" inputmode="email" required value={values.email} aria-invalid={err('email') ? 'true' : undefined} aria-describedby={describedBy('email')} />
+                    {err('email') && <p class="err" id="email-err">{err('email')}</p>}
+                  </div>
+                  <div class="field">
+                    <label for="phone">Phone <span class="opt">(optional)</span></label>
+                    <input id="phone" name="phone" type="tel" autocomplete="tel" value={values.phone} aria-invalid={err('phone') ? 'true' : undefined} aria-describedby={describedBy('phone')} />
+                    {err('phone') && <p class="err" id="phone-err">{err('phone')}</p>}
+                  </div>
+                  <div class="field">
+                    <label for="company">Organization or company <span class="opt">(optional)</span></label>
+                    <input id="company" name="company" autocomplete="organization" value={values.company} />
+                  </div>
+                </div>
+              </fieldset>
+
+              <fieldset>
+                <legend>Your event</legend>
+                <div class="fields">
+                  <div class="field">
+                    <label for="eventType">Event type</label>
+                    <select id="eventType" name="eventType">
+                      <option value="">Choose one</option>
+                      {site.eventTypeOptions.map((o) => <option selected={values.eventType === o}>{o}</option>)}
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="eventDate">Event date</label>
+                    <input id="eventDate" name="eventDate" type="date" min={today} value={values.eventDate} aria-invalid={err('eventDate') ? 'true' : undefined} aria-describedby={describedBy('eventDate')} />
+                    {err('eventDate') && <p class="err" id="eventDate-err">{err('eventDate')}</p>}
+                  </div>
+                  <div class="field">
+                    <label for="startTime">Start time</label>
+                    <input id="startTime" name="startTime" type="time" value={values.startTime} />
+                  </div>
+                  <div class="field">
+                    <label for="endTime">End time</label>
+                    <input id="endTime" name="endTime" type="time" value={values.endTime} aria-invalid={err('endTime') ? 'true' : undefined} aria-describedby={describedBy('endTime')} />
+                    {err('endTime') && <p class="err" id="endTime-err">{err('endTime')}</p>}
+                  </div>
+                  <div class="field wide">
+                    <label for="address">Event address</label>
+                    <input id="address" name="address" autocomplete="street-address" value={values.address} />
+                  </div>
+                  <div class="field">
+                    <label for="city">City</label>
+                    <input id="city" name="city" autocomplete="address-level2" value={values.city} />
+                  </div>
+                  <div class="field">
+                    <label for="state">State</label>
+                    <input id="state" name="state" autocomplete="address-level1" value={values.state} />
+                  </div>
+                  <div class="field">
+                    <label for="zip">ZIP code</label>
+                    <input id="zip" name="zip" autocomplete="postal-code" inputmode="numeric" value={values.zip} />
+                  </div>
+                  <div class="field">
+                    <label for="attendance">Expected attendance</label>
+                    <input id="attendance" name="attendance" inputmode="numeric" placeholder="e.g. 150" value={values.attendance} aria-invalid={err('attendance') ? 'true' : undefined} aria-describedby={describedBy('attendance')} />
+                    {err('attendance') && <p class="err" id="attendance-err">{err('attendance')}</p>}
+                  </div>
+                </div>
+              </fieldset>
+
+              <fieldset>
+                <legend>Your fun</legend>
+                {products.length > 0 && (
+                  <fieldset class="choice" style="margin-bottom:24px">
+                    <legend style="font:600 15px/1.4 var(--font-body);margin-bottom:10px">Which attractions interest you?</legend>
+                    <div class="equip-grid">
+                      {products.map((p) => (
+                        <label class="equip">
+                          <span class="photo"><Img media={p.card} sizes="88px" alt="" /></span>
+                          <span>{p.name}<input type="checkbox" name="equipment" value={p.name} checked={values.equipment.includes(p.name)} /></span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                )}
+                <div class="fields">
+                  <fieldset class="choice">
+                    <legend style="font:600 15px/1.4 var(--font-body);margin-bottom:8px">Access to power?</legend>
+                    <div class="pills">
+                      {['Yes', 'No', 'Not sure'].map((o) => <label><input type="radio" name="power" value={o} checked={values.power === o} />{o}</label>)}
+                    </div>
+                  </fieldset>
+                  <fieldset class="choice">
+                    <legend style="font:600 15px/1.4 var(--font-body);margin-bottom:8px">Setup surface</legend>
+                    <div class="pills">
+                      {['Grass', 'Concrete', 'Asphalt', 'Indoor', 'Not sure'].map((o) => <label><input type="radio" name="surface" value={o} checked={values.surface === o} />{o}</label>)}
+                    </div>
+                  </fieldset>
+                  <fieldset class="choice wide">
+                    <legend style="font:600 15px/1.4 var(--font-body);margin-bottom:8px">Is your organization tax exempt?</legend>
+                    <div class="pills">
+                      {['Yes', 'No'].map((o) => <label><input type="radio" name="taxExempt" value={o} checked={values.taxExempt === o} />{o}</label>)}
+                    </div>
+                  </fieldset>
+                  <div class="field wide">
+                    <label for="details">Event details or questions *</label>
+                    <textarea id="details" name="details" rows="4" required aria-invalid={err('details') ? 'true' : undefined} aria-describedby={describedBy('details')}>{values.details}</textarea>
+                    {err('details') && <p class="err" id="details-err">{err('details')}</p>}
+                  </div>
+                  <div class="field wide">
+                    <label for="comments">Anything else? <span class="opt">(optional)</span></label>
+                    <textarea id="comments" name="comments" rows="3">{values.comments}</textarea>
+                  </div>
+                </div>
+              </fieldset>
+
+              <div class="hp" aria-hidden="true">
+                <label>Leave this empty <input name="website" tabindex="-1" autocomplete="off" /></label>
+              </div>
+
+              <div class="form-actions">
+                <button class="btn btn-primary" type="submit">Send my request <span class="arr" aria-hidden="true">→</span></button>
+                <p>We reply with availability and pricing. Sending this doesn’t book anything yet.</p>
+              </div>
+            </form>
+          )
+        }
+      </div>
+    </div>
+  </section>
+</Base>
+
+<script>
+  // Moves focus to the error summary after a failed submit so screen-reader and keyboard users hear it;
+  // prevents double submits.
+  document.getElementById('form-errors')?.focus();
+  const form = document.querySelector<HTMLFormElement>('#form form');
+  form?.addEventListener('submit', () => {
+    const b = form.querySelector<HTMLButtonElement>('button[type=submit]');
+    if (b) {
+      setTimeout(() => (b.disabled = true), 0);
+      b.textContent = 'Sending…';
+    }
+  });
+</script>

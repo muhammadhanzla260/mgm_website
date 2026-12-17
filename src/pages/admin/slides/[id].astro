@@ -1,0 +1,92 @@
+---
+import { eq } from 'drizzle-orm';
+import { db, schema } from '../../../db/client';
+import Field from '../../../components/admin/Field.astro';
+import PhotoField from '../../../components/admin/PhotoField.astro';
+import Admin from '../../../layouts/Admin.astro';
+import { allMedia, nextSortOrder, readPhotoField, withFlash } from '../../../lib/admin';
+import { invalidate } from '../../../lib/cache';
+import { allProducts } from '../../../lib/content';
+import { intOrNull, str } from '../../../lib/text';
+
+const S = schema.heroSlides;
+const isNew = Astro.params.id === 'new';
+const id = isNew ? null : intOrNull(Astro.params.id ?? null);
+const [existing] = id ? await db().select().from(S).where(eq(S.id, id)) : [];
+if (!isNew && !existing) return Astro.rewrite('/404');
+
+const products = await allProducts();
+let values = { title: existing?.title ?? '', text: existing?.text ?? '', productId: existing?.productId ?? null, mediaId: existing?.mediaId ?? null };
+const errors: Record<string, string> = {};
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const productId = intOrNull(form.get('productId'));
+  values = {
+    title: str(form, 'title', 120),
+    text: str(form, 'text', 300),
+    productId: products.some((p) => p.id === productId) ? productId : null,
+    mediaId: values.mediaId,
+  };
+  if (!values.title) errors.title = 'Enter a title for this slide.';
+  try {
+    values.mediaId = await readPhotoField(form, 'photo', values.mediaId);
+    if (!values.mediaId) errors.photo = 'Choose a photo. Slides without a photo are not shown.';
+  } catch (err) {
+    errors.photo = (err as Error).message;
+  }
+  if (!Object.keys(errors).length) {
+    if (id) await db().update(S).set({ ...values, updatedAt: new Date() }).where(eq(S.id, id));
+    else await db().insert(S).values({ ...values, sortOrder: await nextSortOrder(S) });
+    invalidate();
+    return Astro.redirect(withFlash('/admin/slides', isNew ? 'Slide added.' : 'Slide saved.'), 303);
+  }
+  Astro.response.status = 422;
+}
+
+const library = await allMedia();
+const current = library.find((m) => m.id === values.mediaId) ?? null;
+const title = isNew ? 'Add a slide' : 'Edit slide';
+---
+
+<Admin title={title} section="slides">
+  <p class="crumbs"><a href="/admin/slides">← All slides</a></p>
+  <div class="a-head"><h1>{title}</h1></div>
+  {Object.keys(errors).length > 0 && <p class="alert" role="alert">Please fix the {Object.keys(errors).length === 1 ? 'field' : 'fields'} marked below.</p>}
+  <form method="post" enctype="multipart/form-data" data-track>
+    <section class="card stack">
+      <PhotoField
+        name="photo"
+        label="Photo"
+        hint="A wide landscape photo works best (at least 1600 pixels wide). On phones the middle of the photo is shown."
+        current={current}
+        library={library}
+        error={errors.photo}
+        allowNone={false}
+      />
+    </section>
+    <section class="card stack">
+      <div>
+        <h2>Caption</h2>
+        <p class="help">Shown in the small box on the photo.</p>
+      </div>
+      <Field name="title" label="Title" value={values.title} error={errors.title} required maxlength={120} hint="For example: Rock Wall Adventure" />
+      <Field name="text" label="Text" value={values.text} maxlength={300} hint="One short sentence." />
+      <div>
+        <label class="lbl" for="productId">When someone taps the title, open</label>
+        <select id="productId" name="productId">
+          <option value="">Nothing (no link)</option>
+          {products.map((p) => (
+            <option value={p.id} selected={values.productId === p.id}>
+              {p.name}{p.published ? '' : ' (hidden)'}
+            </option>
+          ))}
+        </select>
+      </div>
+    </section>
+    <div class="savebar">
+      <p>Changes show on the homepage as soon as you save.</p>
+      <button class="btn primary" type="submit">{isNew ? 'Add slide' : 'Save slide'}</button>
+    </div>
+  </form>
+</Admin>

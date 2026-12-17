@@ -1,0 +1,33 @@
+---
+import type { ProductView } from '../lib/content';
+import ProductCard from './ProductCard.astro';
+
+interface Props {
+  products: ProductView[];
+  eyebrow?: string;
+  title: string;
+  lead?: string;
+  tint?: boolean;
+  id?: string;
+}
+const { products, eyebrow, title, lead, tint = true, id = 'rentals' } = Astro.props;
+---
+
+{
+  products.length > 0 && (
+    <section id={id} class:list={['section', { tint }]} aria-labelledby={`${id}-title`}>
+      <div class="wrap">
+        <div class="sec-head">
+          <div>
+            {eyebrow && <p class="eyebrow">{eyebrow}</p>}
+            <h2 class="h2" id={`${id}-title`}>{title}</h2>
+          </div>
+          {lead && <p class="lead">{lead}</p>}
+        </div>
+        <ul class:list={['cards', { narrow: products.length < 3 }]} role="list" style="list-style:none;margin:0;padding:0">
+          {products.map((p) => <li><ProductCard product={p} /></li>)}
+        </ul>
+      </div>
+    </section>
+  )
+}

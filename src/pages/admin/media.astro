@@ -1,0 +1,117 @@
+---
+import { eq } from 'drizzle-orm';
+import { db, schema } from '../../db/client';
+import Admin from '../../layouts/Admin.astro';
+import { allMedia, mediaUsage, withFlash } from '../../lib/admin';
+import { invalidate } from '../../lib/cache';
+import { deleteMedia, mediaUrl, saveUpload } from '../../lib/media';
+import { intOrNull, str } from '../../lib/text';
+
+let error = '';
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = form.get('action');
+  const id = intOrNull(form.get('id'));
+  try {
+    if (action === 'upload') {
+      const files = form.getAll('photos').filter((f): f is File => f instanceof File && f.size > 0);
+      if (!files.length) throw new Error('Choose one or more photos first.');
+      for (const f of files) await saveUpload(f, str(form, 'alt', 300));
+      return Astro.redirect(withFlash('/admin/media', `${files.length} ${files.length === 1 ? 'photo' : 'photos'} uploaded.`), 303);
+    }
+    if (action === 'alt' && id) {
+      await db().update(schema.media).set({ alt: str(form, 'alt', 300), updatedAt: new Date() }).where(eq(schema.media.id, id));
+      invalidate();
+      return Astro.redirect(withFlash('/admin/media', 'Description saved.'), 303);
+    }
+    if (action === 'delete' && id) {
+      const used = (await mediaUsage()).get(id);
+      if (used?.length) throw new Error(`That photo is still used on: ${used.join(', ')}. Change those first.`);
+      await deleteMedia(id);
+      return Astro.redirect(withFlash('/admin/media', 'Photo deleted.'), 303);
+    }
+  } catch (err) {
+    error = (err as Error).message;
+    Astro.response.status = 422;
+  }
+}
+
+const media = await allMedia();
+const usage = await mediaUsage();
+const filter = Astro.url.searchParams.get('show');
+const shown = filter === 'unused' ? media.filter((m) => !usage.has(m.id)) : media;
+const unused = media.filter((m) => !usage.has(m.id)).length;
+---
+
+<Admin title="Photos" section="media">
+  <div class="a-head">
+    <div>
+      <h1>Photos</h1>
+      <p>Every photo uploaded to the website. To put a photo on a page, open that page’s screen and choose it there.</p>
+    </div>
+  </div>
+  {error && <p class="alert" role="alert">{error}</p>}
+
+  <section class="card stack" style="margin-bottom:16px">
+    <h2>Upload photos</h2>
+    <form method="post" enctype="multipart/form-data" class="stack">
+      <input type="hidden" name="action" value="upload" />
+      <div>
+        <label class="lbl" for="photos">Choose photos</label>
+        <span class="hint">JPG, PNG, WebP or iPhone photos, up to 25 MB each. You can select several at once.</span>
+        <input id="photos" type="file" name="photos" accept="image/*" multiple required />
+      </div>
+      <div>
+        <label class="lbl" for="alt">Describe the photos (optional)</label>
+        <input id="alt" type="text" name="alt" maxlength="300" placeholder="e.g. Guests on the Eurobungee at a summer fair" />
+      </div>
+      <div><button class="btn primary" type="submit">Upload</button></div>
+    </form>
+  </section>
+
+  <nav class="tabs" aria-label="Filter photos">
+    <a href="/admin/media" aria-current={filter !== 'unused' ? 'page' : undefined}>All ({media.length})</a>
+    <a href="/admin/media?show=unused" aria-current={filter === 'unused' ? 'page' : undefined}>Not used anywhere ({unused})</a>
+  </nav>
+
+  {
+    shown.length === 0 ? (
+      <p class="empty">No photos here.</p>
+    ) : (
+      <ul class="photos" style="list-style:none;padding:0;margin:0">
+        {shown.map((m) => {
+          const used = usage.get(m.id) ?? [];
+          return (
+            <li class="ph">
+              <a href={mediaUrl(m)} target="_blank" rel="noopener" aria-label="Open full size">
+                <img src={mediaUrl(m, 480)} alt={m.alt} width="480" height="360" loading="lazy" />
+              </a>
+              <div class="body">
+                <span class="hint" style="margin:0">
+                  {m.width} × {m.height} px · {m.originalName}
+                </span>
+                <div class="tags">
+                  {used.length ? used.map((u) => <span class="pill on">{u}</span>) : <span class="pill">Not used</span>}
+                  {!m.alt && <span class="pill new">No description</span>}
+                </div>
+                <form method="post" class="stack" style="gap:8px">
+                  <input type="hidden" name="id" value={m.id} />
+                  <label class="lbl" for={`alt-${m.id}`} style="margin:0">Description</label>
+                  <input id={`alt-${m.id}`} type="text" name="alt" value={m.alt} maxlength="300" />
+                  <div class="row">
+                    <button class="btn small" type="submit" name="action" value="alt">Save description</button>
+                    {used.length === 0 && (
+                      <button class="btn small danger" name="action" value="delete" data-confirm="Delete this photo for good?">
+                        Delete
+                      </button>
+                    )}
+                  </div>
+                </form>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    )
+  }
+</Admin>

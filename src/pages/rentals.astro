@@ -1,0 +1,24 @@
+---
+import PageHero from '../components/PageHero.astro';
+import ProductGrid from '../components/ProductGrid.astro';
+import QuoteBand from '../components/QuoteBand.astro';
+import Base from '../layouts/Base.astro';
+import { mediaById, publishedProducts } from '../lib/content';
+import { getSettings } from '../lib/settings';
+
+const { rentalsPage: pg, quoteBand } = await getSettings(['rentalsPage', 'quoteBand']);
+const products = await publishedProducts();
+const hero = (await mediaById(pg.heroImageId)) ?? products[0]?.hero ?? null;
+---
+
+<Base title={pg.seoTitle} description={pg.seoDescription} path="/rentals" current="/rentals" image={hero}>
+  <PageHero eyebrow={pg.eyebrow} title={pg.title} lead={pg.lead} media={hero} accent="orange">
+    <div class="btn-row">
+      <a class="btn btn-primary" href="/contactus">Request a Quote <span class="arr" aria-hidden="true">→</span></a>
+      <a class="btn btn-light" href="#rentals">See the attractions</a>
+    </div>
+  </PageHero>
+  <ProductGrid products={products} eyebrow="Our rentals" title="Climb, jump, and spin" lead={pg.intro} />
+  <div style="height: var(--section)"></div>
+  <QuoteBand band={quoteBand} />
+</Base>

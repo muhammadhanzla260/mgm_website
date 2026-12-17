@@ -1,0 +1,38 @@
+﻿---
+import SectionForm from '../../../components/admin/SectionForm.astro';
+import Admin from '../../../layouts/Admin.astro';
+import { allMedia, withFlash } from '../../../lib/admin';
+import { readSection, SECTIONS } from '../../../lib/admin-pages';
+import { getSetting, saveSetting } from '../../../lib/settings';
+
+const section = SECTIONS.find((s) => s.key === Astro.params.key);
+if (!section) return Astro.rewrite('/404');
+
+let values: Record<string, unknown> = await getSetting(section.key);
+let errors: Record<string, string> = {};
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const res = await readSection(section, form, values);
+  values = res.value;
+  errors = res.errors;
+  if (!Object.keys(errors).length) {
+    await saveSetting(section.key, res.value as never);
+    return Astro.redirect(withFlash(`/admin/pages/${section.key}`, `${section.title} saved.`), 303);
+  }
+  Astro.response.status = 422;
+}
+const library = await allMedia();
+---
+
+<Admin title={section.title} section="pages">
+  <p class="crumbs"><a href="/admin/pages">← All pages</a></p>
+  <div class="a-head">
+    <div>
+      <h1>{section.title}</h1>
+      <p>{section.description}</p>
+    </div>
+  </div>
+  {Object.keys(errors).length > 0 && <p class="alert" role="alert">Please fix the {Object.keys(errors).length === 1 ? 'field' : 'fields'} marked below.</p>}
+  <SectionForm section={section} values={values} errors={errors} library={library} />
+</Admin>

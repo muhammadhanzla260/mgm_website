@@ -1,0 +1,70 @@
+---
+import { eq } from 'drizzle-orm';
+import { db, schema } from '../../db/client';
+import Field from '../../components/admin/Field.astro';
+import Admin from '../../layouts/Admin.astro';
+import { withFlash } from '../../lib/admin';
+import { createSession, deleteSessionsForUser, hashPassword, passwordProblem, SESSION_COOKIE, verifyPassword } from '../../lib/auth';
+import { str } from '../../lib/text';
+
+const me = Astro.locals.user!;
+const errors: Record<string, string> = {};
+let name = me.name;
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  if (form.get('action') === 'name') {
+    name = str(form, 'name', 120);
+    if (!name) errors.name = 'Enter your name.';
+    else {
+      await db().update(schema.users).set({ name, updatedAt: new Date() }).where(eq(schema.users.id, me.id));
+      return Astro.redirect(withFlash('/admin/account', 'Name saved.'), 303);
+    }
+  } else {
+    const current = String(form.get('current') ?? '');
+    const next = String(form.get('next') ?? '');
+    const confirm = String(form.get('confirm') ?? '');
+    const [user] = await db().select().from(schema.users).where(eq(schema.users.id, me.id));
+    if (!current || !(await verifyPassword(current, user.passwordHash))) errors.current = 'That isn’t your current password.';
+    const problem = passwordProblem(next);
+    if (problem) errors.next = problem;
+    else if (next !== confirm) errors.confirm = 'The two new passwords don’t match.';
+    if (!Object.keys(errors).length) {
+      await db().update(schema.users).set({ passwordHash: await hashPassword(next), updatedAt: new Date() }).where(eq(schema.users.id, me.id));
+      // Sign out every other device, keep this one signed in.
+      await deleteSessionsForUser(me.id);
+      const { token, expiresAt } = await createSession(me.id);
+      Astro.cookies.set(SESSION_COOKIE, token, { path: '/', httpOnly: true, sameSite: 'lax', secure: import.meta.env.PROD, expires: expiresAt });
+      return Astro.redirect(withFlash('/admin/account', 'Password changed. Other devices were signed out.'), 303);
+    }
+  }
+  Astro.response.status = 422;
+}
+---
+
+<Admin title="My account" section="account">
+  <div class="a-head">
+    <div>
+      <h1>My account</h1>
+      <p>Signed in as {me.email}</p>
+    </div>
+  </div>
+  <form method="post" class="card stack">
+    <input type="hidden" name="action" value="name" />
+    <h2>Your name</h2>
+    <Field name="name" label="Name" value={name} error={errors.name} required maxlength={120} autocomplete="name" />
+    <div><button class="btn primary" type="submit">Save name</button></div>
+  </form>
+  <form method="post" class="card stack">
+    <input type="hidden" name="action" value="password" />
+    <div>
+      <h2>Change password</h2>
+      <p class="help">Use at least 10 characters. A short sentence is easy to remember and hard to guess.</p>
+    </div>
+    <input type="text" name="username" value={me.email} autocomplete="username" hidden />
+    <Field name="current" label="Current password" type="password" error={errors.current} required autocomplete="current-password" />
+    <Field name="next" label="New password" type="password" error={errors.next} required autocomplete="new-password" />
+    <Field name="confirm" label="New password again" type="password" error={errors.confirm} required autocomplete="new-password" />
+    <div><button class="btn primary" type="submit">Change password</button></div>
+  </form>
+</Admin>

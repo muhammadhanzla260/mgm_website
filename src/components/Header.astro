@@ -1,0 +1,52 @@
+---
+import Icon from './Icon.astro';
+
+interface Props {
+  current?: string;
+  signInUrl: string;
+  ticker: string[];
+  productNames: string[];
+}
+const { current, signInUrl, ticker, productNames } = Astro.props;
+const links = [
+  { href: '/', label: 'Home' },
+  { href: '/rentals', label: 'Rentals' },
+  { href: '/event-types', label: 'Event Types' },
+  { href: '/about-us', label: 'About Us' },
+  { href: '/faqs', label: 'FAQs' },
+];
+const items = [...productNames, ...ticker];
+---
+
+<div class="ticker" aria-hidden="true">
+  <div class="ticker-track">
+    {[...items, ...items].map((t) => <span>{t}</span>)}
+  </div>
+</div>
+<header class="site-header">
+  <div class="wrap header-in">
+    <a class="brand" href="/" aria-label="MGM Fun home">
+      <img src="/mgm-fun-logo.png" alt="MGM Fun" width="301" height="98" />
+    </a>
+    <button class="nav-toggle" popovertarget="site-nav" aria-label="Menu">
+      <Icon name="menu" />
+    </button>
+    <nav class="site-nav" id="site-nav" popover aria-label="Main">
+      <ul>
+        {
+          links.map((l) => (
+            <li>
+              <a href={l.href} aria-current={current === l.href ? 'page' : undefined}>
+                {l.label}
+              </a>
+            </li>
+          ))
+        }
+        <li><a class="signin" href={signInUrl}>Sign in</a></li>
+      </ul>
+    </nav>
+    <a class="btn btn-primary btn-sm header-cta" href="/contactus" aria-current={current === '/contactus' ? 'page' : undefined}>
+      <span class="long">Request a Quote</span><span class="short">Get a Quote</span> <span class="arr" aria-hidden="true">→</span>
+    </a>
+  </div>
+</header>

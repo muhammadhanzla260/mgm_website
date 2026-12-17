@@ -1,0 +1,66 @@
+---
+/**
+ * Choose a photo: upload a new one, or pick one already uploaded. Read it with
+ * readPhotoField(form, name, current). The form needs enctype="multipart/form-data".
+ */
+import { mediaUrl, type Media } from '../../lib/media';
+
+interface Props {
+  name: string;
+  label: string;
+  hint?: string;
+  current: Media | null;
+  library: Media[];
+  error?: string;
+  /** Show "No photo" option. */
+  allowNone?: boolean;
+}
+const { name, label, hint, current, library, error, allowNone = true } = Astro.props;
+const id = `p-${name}`;
+---
+
+<fieldset class="photo-field" aria-describedby={hint ? `${id}-hint` : undefined}>
+  <legend class="lbl">{label}</legend>
+  {hint && <span class="hint" id={`${id}-hint`}>{hint}</span>}
+  <div class="current">
+    {
+      current ? (
+        <img src={mediaUrl(current, 480)} alt={current.alt || 'Current photo'} width="180" height="135" loading="lazy" />
+      ) : (
+        <span class="pill">No photo chosen</span>
+      )
+    }
+    {
+      current && allowNone && (
+        <label class="check">
+          <input type="checkbox" name={`${name}_remove`} value="1" /> Remove this photo
+        </label>
+      )
+    }
+  </div>
+  <div>
+    <label class="lbl" for={`${id}-file`}>Upload a new photo</label>
+    <span class="hint">JPG, PNG, WebP or iPhone (HEIC) photos up to 25 MB. Large photos are resized automatically.</span>
+    <input id={`${id}-file`} type="file" name={`${name}_file`} accept="image/*" />
+  </div>
+  <div>
+    <label class="lbl" for={`${id}-alt`}>Describe the new photo <span class="hint" style="display:inline">(for people who can’t see it)</span></label>
+    <input id={`${id}-alt`} type="text" name={`${name}_alt`} maxlength="300" placeholder="e.g. Kids climbing the rock wall at a school fair" />
+  </div>
+  {
+    library.length > 0 && (
+      <details class="more">
+        <summary>Or pick a photo you already uploaded</summary>
+        <div class="picker" role="radiogroup" aria-label={`${label}: pick a photo`}>
+          {library.map((m) => (
+            <label title={m.alt || m.originalName}>
+              <input type="radio" name={`${name}_pick`} value={m.id} checked={current?.id === m.id} aria-label={m.alt || m.originalName} />
+              <img src={mediaUrl(m, 480)} alt="" width="160" height="120" loading="lazy" />
+            </label>
+          ))}
+        </div>
+      </details>
+    )
+  }
+  {error && <p class="err">{error}</p>}
+</fieldset>

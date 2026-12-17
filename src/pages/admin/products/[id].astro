@@ -1,0 +1,431 @@
+---
+import { and, asc, eq, ne } from 'drizzle-orm';
+import { db, schema } from '../../../db/client';
+import Field from '../../../components/admin/Field.astro';
+import Admin from '../../../layouts/Admin.astro';
+import { allMedia, deleteIfUnused, moveRow, nextSortOrder, withFlash } from '../../../lib/admin';
+import { invalidate } from '../../../lib/cache';
+import { saveUpload, mediaUrl, type Media } from '../../../lib/media';
+import type { Accent, ProductIcon } from '../../../db/schema';
+import { intOrNull, lines, slugify, slugProblem, str } from '../../../lib/text';
+
+const P = schema.products;
+const isNew = Astro.params.id === 'new';
+const id = isNew ? null : intOrNull(Astro.params.id ?? null);
+if (!isNew && !id) return Astro.rewrite('/404');
+
+const [existing] = id ? await db().select().from(P).where(eq(P.id, id)) : [];
+if (!isNew && !existing) return Astro.rewrite('/404');
+
+const tab = !isNew && Astro.url.searchParams.get('tab') === 'photos' ? 'photos' : 'details';
+const base = id ? `/admin/products/${id}` : '/admin/products';
+
+const ICONS: { value: ProductIcon; label: string }[] = [
+  { value: 'climb', label: 'Climbing' },
+  { value: 'bungee', label: 'Jumping' },
+  { value: 'spin', label: 'Spinning' },
+  { value: 'star', label: 'Star' },
+];
+const ACCENTS: { value: Accent; label: string; color: string }[] = [
+  { value: 'blue', label: 'Blue', color: '#0050c8' },
+  { value: 'yellow', label: 'Yellow', color: '#f8d603' },
+  { value: 'orange', label: 'Orange', color: '#ff6b35' },
+];
+
+type FormValues = {
+  name: string; slug: string; summary: string; tagline: string; description: string; highlights: string;
+  planTitle: string; planText: string; icon: ProductIcon; accent: Accent; seoTitle: string; seoDescription: string; published: boolean;
+};
+let values: FormValues = existing
+  ? { ...existing, highlights: existing.highlights.join('\n') }
+  : {
+      name: '', slug: '', summary: '', tagline: '', description: '', highlights: '', planTitle: 'Plan your event',
+      planText: '', icon: 'star', accent: 'blue', seoTitle: '', seoDescription: '', published: true,
+    };
+let errors: Record<string, string> = {};
+let photoError = '';
+
+async function linksFor(productId: number) {
+  return db()
+    .select()
+    .from(schema.productImages)
+    .where(eq(schema.productImages.productId, productId))
+    .orderBy(asc(schema.productImages.sortOrder), asc(schema.productImages.id));
+}
+
+async function addPhotos(productId: number, files: File[], alt: string) {
+  let order = (await linksFor(productId)).length;
+  const added: Media[] = [];
+  for (const f of files) {
+    const m = await saveUpload(f, alt);
+    await db().insert(schema.productImages).values({ productId, mediaId: m.id, sortOrder: order++ });
+    added.push(m);
+  }
+  return added;
+}
+
+const filesFrom = (form: FormData, name: string) =>
+  form.getAll(name).filter((f): f is File => f instanceof File && f.size > 0);
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? 'save');
+
+  if (action === 'save') {
+    values = {
+      name: str(form, 'name', 120),
+      slug: slugify(str(form, 'slug', 80) || str(form, 'name', 120)),
+      summary: str(form, 'summary', 300),
+      tagline: str(form, 'tagline', 300),
+      description: str(form, 'description', 8000),
+      highlights: str(form, 'highlights', 3000),
+      planTitle: str(form, 'planTitle', 120),
+      planText: str(form, 'planText', 2000),
+      icon: (ICONS.find((i) => i.value === form.get('icon'))?.value ?? 'star') as ProductIcon,
+      accent: (ACCENTS.find((a) => a.value === form.get('accent'))?.value ?? 'blue') as Accent,
+      seoTitle: str(form, 'seoTitle', 200),
+      seoDescription: str(form, 'seoDescription', 400),
+      published: form.get('published') === '1',
+    };
+    if (!values.name) errors.name = 'Enter the rental’s name.';
+    const sp = slugProblem(values.slug);
+    if (sp) errors.slug = sp;
+    else {
+      const clash = await db()
+        .select({ id: P.id })
+        .from(P)
+        .where(id ? and(eq(P.slug, values.slug), ne(P.id, id)) : eq(P.slug, values.slug));
+      if (clash.length) errors.slug = 'Another rental already uses this address.';
+    }
+    if (!Object.keys(errors).length) {
+      const data = { ...values, highlights: lines(values.highlights).map((l) => l.slice(0, 200)), updatedAt: new Date() };
+      if (id) {
+        await db().update(P).set(data).where(eq(P.id, id));
+        invalidate();
+        return Astro.redirect(withFlash(base, 'Rental saved.'), 303);
+      }
+      const [row] = await db().insert(P).values({ ...data, sortOrder: await nextSortOrder(P) }).returning();
+      try {
+        const added = await addPhotos(row.id, filesFrom(form, 'photos'), values.name);
+        if (added.length) await db().update(P).set({ cardImageId: added[0].id, heroImageId: added[0].id }).where(eq(P.id, row.id));
+      } catch (err) {
+        invalidate();
+        return Astro.redirect(withFlash(`/admin/products/${row.id}?tab=photos`, `Rental created, but a photo failed: ${(err as Error).message}`), 303);
+      }
+      invalidate();
+      return Astro.redirect(withFlash(`/admin/products/${row.id}?tab=photos`, 'Rental created. Check its photos below.'), 303);
+    }
+    Astro.response.status = 422;
+  } else if (id && action === 'delete') {
+    const links = await linksFor(id);
+    await db().delete(P).where(eq(P.id, id));
+    await deleteIfUnused([...links.map((l) => l.mediaId), existing.cardImageId, existing.heroImageId]);
+    invalidate();
+    return Astro.redirect(withFlash('/admin/products', `“${existing.name}” was deleted.`), 303);
+  } else if (id) {
+    // Photo actions.
+    const photos = `${base}?tab=photos`;
+    const linkId = intOrNull(form.get('link'));
+    const mediaId = intOrNull(form.get('media'));
+    try {
+      if (action === 'upload') {
+        const files = filesFrom(form, 'photos');
+        if (!files.length) throw new Error('Choose one or more photos first.');
+        const added = await addPhotos(id, files, str(form, 'alt', 300));
+        if (!existing.cardImageId || !existing.heroImageId) {
+          await db()
+            .update(P)
+            .set({ cardImageId: existing.cardImageId ?? added[0].id, heroImageId: existing.heroImageId ?? added[0].id })
+            .where(eq(P.id, id));
+        }
+        invalidate();
+        return Astro.redirect(withFlash(photos, `${added.length} ${added.length === 1 ? 'photo' : 'photos'} added.`), 303);
+      }
+      if (action === 'pick') {
+        const ids = form.getAll('pick').map((v) => intOrNull(v)).filter((v): v is number => !!v);
+        const have = new Set((await linksFor(id)).map((l) => l.mediaId));
+        let order = have.size;
+        for (const m of ids) if (!have.has(m)) await db().insert(schema.productImages).values({ productId: id, mediaId: m, sortOrder: order++ });
+        invalidate();
+        return Astro.redirect(withFlash(photos, 'Photos added.'), 303);
+      }
+      if (action === 'alt' && mediaId) {
+        await db().update(schema.media).set({ alt: str(form, 'alt', 300), updatedAt: new Date() }).where(eq(schema.media.id, mediaId));
+        invalidate();
+        return Astro.redirect(withFlash(photos, 'Description saved.'), 303);
+      }
+      if ((action === 'up' || action === 'down') && linkId) {
+        await moveRow(schema.productImages, linkId, action, { column: schema.productImages.productId, value: id });
+        return Astro.redirect(withFlash(photos, 'Order saved.'), 303);
+      }
+      if (action === 'card' && mediaId) {
+        await db().update(P).set({ cardImageId: mediaId }).where(eq(P.id, id));
+        invalidate();
+        return Astro.redirect(withFlash(photos, 'Card photo changed.'), 303);
+      }
+      if (action === 'hero' && mediaId) {
+        await db().update(P).set({ heroImageId: mediaId }).where(eq(P.id, id));
+        invalidate();
+        return Astro.redirect(withFlash(photos, 'Top-of-page photo changed.'), 303);
+      }
+      if (action === 'remove' && linkId) {
+        const [link] = await db()
+          .delete(schema.productImages)
+          .where(and(eq(schema.productImages.id, linkId), eq(schema.productImages.productId, id)))
+          .returning();
+        if (link) {
+          const patch: { cardImageId?: null; heroImageId?: null } = {};
+          if (existing.cardImageId === link.mediaId) patch.cardImageId = null;
+          if (existing.heroImageId === link.mediaId) patch.heroImageId = null;
+          if (Object.keys(patch).length) await db().update(P).set(patch).where(eq(P.id, id));
+        }
+        invalidate();
+        return Astro.redirect(withFlash(photos, 'Photo removed from this rental. It’s still in Photos if you need it again.'), 303);
+      }
+    } catch (err) {
+      photoError = (err as Error).message;
+      Astro.response.status = 422;
+    }
+  }
+}
+
+const links = id ? await linksFor(id) : [];
+const library = await allMedia();
+const byId = new Map(library.map((m) => [m.id, m]));
+const gallery = links.map((l) => ({ link: l, media: byId.get(l.mediaId)! })).filter((g) => g.media);
+const galleryIds = new Set(gallery.map((g) => g.media.id));
+const cardId = existing?.cardImageId ?? gallery[0]?.media.id ?? null;
+const heroId = existing?.heroImageId ?? gallery[0]?.media.id ?? null;
+const others = library.filter((m) => !galleryIds.has(m.id));
+const title = isNew ? 'Add a rental' : existing.name;
+---
+
+<Admin title={title} section="products">
+  <p class="crumbs"><a href="/admin/products">← All rentals</a></p>
+  <div class="a-head">
+    <div>
+      <h1>{title}</h1>
+      {!isNew && <p>{existing.published ? 'On the website' : 'Hidden from visitors'} · /{existing.slug}</p>}
+    </div>
+    {!isNew && existing.published && <a class="btn" href={`/${existing.slug}`} target="_blank" rel="noopener">View page ↗</a>}
+  </div>
+
+  {
+    !isNew && (
+      <nav class="tabs" aria-label="Rental sections">
+        <a href={base} aria-current={tab === 'details' ? 'page' : undefined}>Details</a>
+        <a href={`${base}?tab=photos`} aria-current={tab === 'photos' ? 'page' : undefined}>Photos ({gallery.length})</a>
+      </nav>
+    )
+  }
+
+  {Object.keys(errors).length > 0 && <p class="alert" role="alert">Please fix the {Object.keys(errors).length === 1 ? 'field' : 'fields'} marked below.</p>}
+  {photoError && <p class="alert" role="alert">{photoError}</p>}
+
+  {
+    tab === 'details' && (
+      <>
+        <form method="post" enctype="multipart/form-data" data-track>
+          <input type="hidden" name="action" value="save" />
+          <section class="card stack">
+            <div>
+              <h2>Basics</h2>
+              <p class="help">The name and short lines shown on cards and at the top of the rental page.</p>
+            </div>
+            <Field name="name" label="Rental name" value={values.name} error={errors.name} required maxlength={120} hint="For example: Rock Wall Rental" />
+            <Field
+              name="slug"
+              label="Web address"
+              value={values.slug}
+              error={errors.slug}
+              maxlength={80}
+              hint={`mgmfunusa.com/${values.slug || 'your-rental'} · Leave empty to make it from the name. Changing it breaks old links.`}
+            />
+            <Field name="summary" label="Short description for cards" value={values.summary} maxlength={300} hint="One sentence." />
+            <Field name="tagline" label="Line under the title on the rental page" value={values.tagline} maxlength={300} />
+            <label class="check">
+              <input type="checkbox" name="published" value="1" checked={values.published} /> Show this rental on the website
+            </label>
+          </section>
+
+          <section class="card stack">
+            <div>
+              <h2>Rental page text</h2>
+            </div>
+            <Field name="description" label="Description" type="textarea" rows={8} value={values.description} hint="Leave an empty line between paragraphs." />
+            <Field name="highlights" label="Highlights" type="textarea" rows={5} value={values.highlights} hint="One per line. Shown as a checklist." />
+            <div class="grid2">
+              <Field name="planTitle" label="Planning box title" value={values.planTitle} maxlength={120} />
+              <Field name="planText" label="Planning box text" type="textarea" rows={3} value={values.planText} />
+            </div>
+          </section>
+
+          <section class="card stack">
+            <div>
+              <h2>Look</h2>
+            </div>
+            <fieldset>
+              <legend class="lbl">Icon</legend>
+              <div class="options">
+                {ICONS.map((i) => (
+                  <label>
+                    <input type="radio" name="icon" value={i.value} checked={values.icon === i.value} /> {i.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend class="lbl">Colour</legend>
+              <div class="options">
+                {ACCENTS.map((a) => (
+                  <label>
+                    <input type="radio" name="accent" value={a.value} checked={values.accent === a.value} />
+                    <span class="swatch" style={`background:${a.color}`} /> {a.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </section>
+
+          {
+            isNew && (
+              <section class="card stack">
+                <div>
+                  <h2>Photos</h2>
+                  <p class="help">Add a few now; you can add more, reorder and choose the main photos after saving.</p>
+                </div>
+                <div>
+                  <label class="lbl" for="photos">Choose photos</label>
+                  <span class="hint">JPG, PNG, WebP or iPhone photos, up to 25 MB each. You can select several at once.</span>
+                  <input id="photos" type="file" name="photos" accept="image/*" multiple />
+                </div>
+              </section>
+            )
+          }
+
+          <section class="card stack">
+            <div>
+              <h2>Google search</h2>
+              <p class="help">Optional. Leave empty to use the rental name and short description.</p>
+            </div>
+            <Field name="seoTitle" label="Search title" value={values.seoTitle} maxlength={200} hint="About 50–60 characters." />
+            <Field name="seoDescription" label="Search description" type="textarea" rows={3} value={values.seoDescription} maxlength={400} hint="About 140–160 characters." />
+          </section>
+
+          <div class="savebar">
+            <p>{isNew ? 'The rental goes on the website when you save, unless you untick “Show”.' : 'Changes show on the website as soon as you save.'}</p>
+            <button class="btn primary" type="submit">{isNew ? 'Create rental' : 'Save changes'}</button>
+          </div>
+        </form>
+
+        {
+          !isNew && (
+            <section class="card" style="margin-top:32px">
+              <h2>Delete this rental</h2>
+              <p class="help">
+                Removes the rental and its page. Photos not used anywhere else are deleted too. To take it off the website for a while,
+                untick “Show this rental on the website” instead.
+              </p>
+              <form method="post" data-confirm={`Delete “${existing.name}”? This can’t be undone.`}>
+                <input type="hidden" name="action" value="delete" />
+                <button class="btn danger" type="submit">Delete rental</button>
+              </form>
+            </section>
+          )
+        }
+      </>
+    )
+  }
+
+  {
+    tab === 'photos' && (
+      <>
+        <section class="card stack">
+          <div>
+            <h2>Add photos</h2>
+            <p class="help">Landscape photos look best. They’re resized and compressed automatically.</p>
+          </div>
+          <form method="post" enctype="multipart/form-data" class="stack">
+            <input type="hidden" name="action" value="upload" />
+            <div>
+              <label class="lbl" for="up-photos">Choose photos</label>
+              <span class="hint">You can select several at once, up to 25 MB each.</span>
+              <input id="up-photos" type="file" name="photos" accept="image/*" multiple required />
+            </div>
+            <Field name="alt" id="up-alt" label="Describe the photos (optional)" maxlength={300} placeholder={`e.g. ${existing.name} at a school festival`} hint="Helps Google and people using screen readers. You can change each one later." />
+            <div>
+              <button class="btn primary" type="submit">Upload photos</button>
+            </div>
+          </form>
+          {
+            others.length > 0 && (
+              <details class="more">
+                <summary>Or add photos you already uploaded</summary>
+                <form method="post" class="stack">
+                  <input type="hidden" name="action" value="pick" />
+                  <div class="picker">
+                    {others.map((m) => (
+                      <label title={m.alt || m.originalName}>
+                        <input type="checkbox" name="pick" value={m.id} aria-label={m.alt || m.originalName} />
+                        <img src={mediaUrl(m, 480)} alt="" width="160" height="120" loading="lazy" />
+                      </label>
+                    ))}
+                  </div>
+                  <div>
+                    <button class="btn" type="submit">Add selected photos</button>
+                  </div>
+                </form>
+              </details>
+            )
+          }
+        </section>
+
+        <section class="card">
+          <h2>Photos of this rental</h2>
+          <p class="help">
+            The <strong>card</strong> photo shows on the homepage and Rentals page. The <strong>top</strong> photo is the large one on the rental’s
+            own page. All other photos form the gallery, in this order.
+          </p>
+          {
+            gallery.length === 0 ? (
+              <p class="empty">No photos yet. Upload some above.</p>
+            ) : (
+              <ul class="photos" style="list-style:none;padding:0;margin:0">
+                {gallery.map(({ link, media }, i) => (
+                  <li class="ph">
+                    <img src={mediaUrl(media, 480)} alt={media.alt} width="480" height="360" loading="lazy" />
+                    <div class="body">
+                      <div class="tags">
+                        {media.id === cardId && <span class="pill on">Card photo</span>}
+                        {media.id === heroId && <span class="pill booked">Top photo</span>}
+                        {!media.alt && <span class="pill new">No description</span>}
+                      </div>
+                      <form method="post" class="stack" style="gap:8px">
+                        <input type="hidden" name="action" value="alt" />
+                        <input type="hidden" name="media" value={media.id} />
+                        <label class="lbl" for={`alt-${media.id}`} style="margin:0">Description</label>
+                        <input id={`alt-${media.id}`} type="text" name="alt" value={media.alt} maxlength="300" />
+                        <div>
+                          <button class="btn small" type="submit">Save description</button>
+                        </div>
+                      </form>
+                      <form method="post" class="row">
+                        <input type="hidden" name="link" value={link.id} />
+                        <input type="hidden" name="media" value={media.id} />
+                        <button class="btn small" name="action" value="up" disabled={i === 0} aria-label="Move earlier">←</button>
+                        <button class="btn small" name="action" value="down" disabled={i === gallery.length - 1} aria-label="Move later">→</button>
+                        {media.id !== cardId && <button class="btn small" name="action" value="card">Use as card</button>}
+                        {media.id !== heroId && <button class="btn small" name="action" value="hero">Use at top</button>}
+                        <button class="btn small danger" name="action" value="remove" data-confirm="Remove this photo from the rental?">Remove</button>
+                      </form>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )
+          }
+        </section>
+      </>
+    )
+  }
+</Admin>

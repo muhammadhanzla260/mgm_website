@@ -1,0 +1,34 @@
+---
+import PageHero from '../components/PageHero.astro';
+import ProductGrid from '../components/ProductGrid.astro';
+import QuoteBand from '../components/QuoteBand.astro';
+import Base from '../layouts/Base.astro';
+import { mediaById, publishedProducts } from '../lib/content';
+import { getSettings } from '../lib/settings';
+import { paragraphs } from '../lib/text';
+
+const { aboutPage: pg, quoteBand, home } = await getSettings(['aboutPage', 'quoteBand', 'home']);
+const products = await publishedProducts();
+const hero = await mediaById(pg.heroImageId);
+---
+
+<Base title={pg.seoTitle} description={pg.seoDescription} path="/about-us" current="/about-us" image={hero}>
+  <PageHero eyebrow={pg.eyebrow} title={pg.title} lead={pg.lead} media={hero} accent="yellow" />
+
+  <section class="section">
+    <div class="wrap detail-grid">
+      <div class="detail-body">
+        {paragraphs(pg.body).map((p) => <p>{p}</p>)}
+      </div>
+      <div class="plan-card">
+        <h2>{pg.planTitle}</h2>
+        <p>{pg.planText}</p>
+        <a class="btn btn-primary" href="/contactus">Plan Your Event <span class="arr" aria-hidden="true">→</span></a>
+      </div>
+    </div>
+  </section>
+
+  <ProductGrid products={products} eyebrow={home.rentalsEyebrow} title={home.rentalsTitle} lead={home.rentalsLead} />
+  <div style="height: var(--section)"></div>
+  <QuoteBand band={quoteBand} />
+</Base>

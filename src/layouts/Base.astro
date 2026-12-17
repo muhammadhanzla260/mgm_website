@@ -1,0 +1,65 @@
+---
+import '../styles/global.css';
+import Footer from '../components/Footer.astro';
+import Header from '../components/Header.astro';
+import { publishedProducts } from '../lib/content';
+import { mediaUrl, type Media } from '../lib/media';
+import { getSetting } from '../lib/settings';
+
+interface Props {
+  title: string;
+  description: string;
+  /** Path used for the canonical link, e.g. "/rentals". */
+  path: string;
+  /** Which nav link is highlighted. */
+  current?: string;
+  image?: Media | null;
+  noindex?: boolean;
+  jsonLd?: object[];
+}
+
+const { title, description, path, current, image, noindex = false, jsonLd = [] } = Astro.props;
+const site = await getSetting('site');
+const products = await publishedProducts();
+const origin = Astro.site!.origin;
+const canonical = new URL(path, Astro.site).href;
+const ogImage = image ? origin + mediaUrl(image, 1200) : undefined;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={site.businessName} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    {!noindex && <meta property="og:url" content={canonical} />}
+    {ogImage && <meta property="og:image" content={ogImage} />}
+    <meta name="twitter:card" content={ogImage ? 'summary_large_image' : 'summary'} />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <meta name="theme-color" content="#0a1630" />
+    {jsonLd.map((j) => <script type="application/ld+json" set:html={JSON.stringify(j).replace(/</g, '\\u003c')} />)}
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <Header current={current} signInUrl={site.signInUrl} ticker={site.ticker} productNames={products.map((p) => p.name)} />
+    <main id="main" tabindex="-1">
+      <slot />
+    </main>
+    <Footer site={site} products={products} />
+  </body>
+</html>
+
+<style is:global>
+  .skip-link {
+    position: absolute; left: 16px; top: -100px; z-index: 100; padding: 12px 18px; border-radius: 999px;
+    background: var(--yellow); color: var(--navy); font-weight: 600; text-decoration: none;
+  }
+  .skip-link:focus { top: 12px; }
+  main:focus { outline: none; }
+</style>

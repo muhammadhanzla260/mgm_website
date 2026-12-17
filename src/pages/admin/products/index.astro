@@ -1,0 +1,70 @@
+---
+import { eq } from 'drizzle-orm';
+import { db, schema } from '../../../db/client';
+import Admin from '../../../layouts/Admin.astro';
+import { moveRow, withFlash } from '../../../lib/admin';
+import { invalidate } from '../../../lib/cache';
+import { allProducts } from '../../../lib/content';
+import { mediaUrl } from '../../../lib/media';
+import { intOrNull } from '../../../lib/text';
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const id = intOrNull(form.get('id'));
+  const action = form.get('action');
+  if (id && (action === 'up' || action === 'down')) {
+    await moveRow(schema.products, id, action);
+    return Astro.redirect(withFlash('/admin/products', 'Order saved.'), 303);
+  }
+  if (id && (action === 'show' || action === 'hide')) {
+    await db().update(schema.products).set({ published: action === 'show', updatedAt: new Date() }).where(eq(schema.products.id, id));
+    invalidate();
+    return Astro.redirect(withFlash('/admin/products', action === 'show' ? 'Rental is now on the website.' : 'Rental hidden from the website.'), 303);
+  }
+  return Astro.redirect('/admin/products', 303);
+}
+
+const products = await allProducts();
+---
+
+<Admin title="Rentals" section="products">
+  <div class="a-head">
+    <div>
+      <h1>Rentals</h1>
+      <p>Each rental has its own page and appears on the homepage and Rentals page in this order.</p>
+    </div>
+    <a class="btn primary" href="/admin/products/new">+ Add a rental</a>
+  </div>
+
+  {
+    products.length === 0 ? (
+      <p class="empty">No rentals yet. <a href="/admin/products/new">Add your first one</a>.</p>
+    ) : (
+      <ul class="list">
+        {products.map((p, i) => (
+          <li class="item">
+            {p.card ? <img class="thumb" src={mediaUrl(p.card, 480)} alt="" width="88" height="66" loading="lazy" /> : <span class="thumb" />}
+            <div class="meta">
+              <strong>{p.name}</strong>
+              <span>
+                <span class:list={['pill', { on: p.published }]}>{p.published ? 'On the website' : 'Hidden'}</span>{' '}
+                {p.gallery.length} {p.gallery.length === 1 ? 'photo' : 'photos'} · /{p.slug}
+              </span>
+            </div>
+            <div class="actions">
+              <a class="btn small primary" href={`/admin/products/${p.id}`}>Edit</a>
+              <a class="btn small" href={`/admin/products/${p.id}?tab=photos`}>Photos</a>
+              <form method="post">
+                <input type="hidden" name="id" value={p.id} />
+                <button class="btn small" name="action" value="up" disabled={i === 0} aria-label={`Move ${p.name} up`}>↑</button>
+                <button class="btn small" name="action" value="down" disabled={i === products.length - 1} aria-label={`Move ${p.name} down`}>↓</button>
+                <button class="btn small" name="action" value={p.published ? 'hide' : 'show'}>{p.published ? 'Hide' : 'Show'}</button>
+              </form>
+              {p.published && <a class="btn small" href={`/${p.slug}`} target="_blank" rel="noopener">View ↗</a>}
+            </div>
+          </li>
+        ))}
+      </ul>
+    )
+  }
+</Admin>

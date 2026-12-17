@@ -1,0 +1,43 @@
+---
+import Img from '../components/Img.astro';
+import PageHero from '../components/PageHero.astro';
+import ProductGrid from '../components/ProductGrid.astro';
+import QuoteBand from '../components/QuoteBand.astro';
+import Base from '../layouts/Base.astro';
+import { eventTypes, mediaById, publishedProducts } from '../lib/content';
+import { getSettings } from '../lib/settings';
+
+const { eventTypesPage: pg, quoteBand, home } = await getSettings(['eventTypesPage', 'quoteBand', 'home']);
+const [events, products] = await Promise.all([eventTypes(), publishedProducts()]);
+const hero = await mediaById(pg.heroImageId);
+---
+
+<Base title={pg.seoTitle} description={pg.seoDescription} path="/event-types" current="/event-types" image={hero}>
+  <PageHero eyebrow={pg.eyebrow} title={pg.title} lead={pg.lead} media={hero} accent="blue" />
+
+  <section class="section" aria-label="Event types">
+    <div class="wrap">
+      <div class="erows">
+        {
+          events.map((e, i) => (
+            <article class:list={['erow', { rev: i % 2 === 1 }]}>
+              <div class="photo"><Img media={e.media} sizes="(min-width: 900px) 52vw, 92vw" /></div>
+              <div>
+                <span class="num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+                <h2>{e.title}</h2>
+                <p>{e.text}</p>
+              </div>
+            </article>
+          ))
+        }
+      </div>
+      <p style="display:flex;justify-content:center;margin-top:64px">
+        <a class="btn btn-primary" href="/contactus">Request Your Event Quote <span class="arr" aria-hidden="true">→</span></a>
+      </p>
+    </div>
+  </section>
+
+  <ProductGrid products={products} eyebrow={home.rentalsEyebrow} title={home.rentalsTitle} lead={home.rentalsLead} />
+  <div style="height: var(--section)"></div>
+  <QuoteBand band={quoteBand} />
+</Base>

@@ -1,0 +1,9 @@
+---
+/** Renders admin text where *word* becomes the underlined highlight. Everything else is escaped. */
+interface Props {
+  text: string;
+}
+const parts = Astro.props.text.split(/(\*[^*]+\*)/g).filter(Boolean);
+---
+
+{parts.map((p) => (p.startsWith('*') && p.endsWith('*') ? <span class="hl">{p.slice(1, -1)}</span> : p))}

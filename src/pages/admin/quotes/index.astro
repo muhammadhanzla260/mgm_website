@@ -1,0 +1,118 @@
+﻿---
+import { count, desc, eq, ilike, or, and, type SQL } from 'drizzle-orm';
+import { db, schema } from '../../../db/client';
+import Admin from '../../../layouts/Admin.astro';
+import { formatDate, formatWhen, STATUSES, STATUS_LABEL } from '../../../lib/quote-admin';
+import type { QuoteStatus } from '../../../db/schema';
+
+const Q = schema.quotes;
+const PAGE = 50;
+const statusParam = Astro.url.searchParams.get('status');
+const status = STATUSES.includes(statusParam as QuoteStatus) ? (statusParam as QuoteStatus) : null;
+const search = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 100);
+const page = Math.max(1, Number(Astro.url.searchParams.get('page')) || 1);
+
+const conds: SQL[] = [];
+if (status) conds.push(eq(Q.status, status));
+if (search) {
+  const like = `%${search.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
+  conds.push(or(ilike(Q.name, like), ilike(Q.email, like), ilike(Q.phone, like), ilike(Q.company, like), ilike(Q.city, like))!);
+}
+const where = conds.length ? and(...conds) : undefined;
+const [rows, [{ n: total }], counts] = await Promise.all([
+  db().select().from(Q).where(where).orderBy(desc(Q.createdAt)).limit(PAGE).offset((page - 1) * PAGE),
+  db().select({ n: count() }).from(Q).where(where),
+  db().select({ status: Q.status, n: count() }).from(Q).groupBy(Q.status),
+]);
+const countOf = (s: QuoteStatus) => counts.find((c) => c.status === s)?.n ?? 0;
+const all = counts.reduce((a, c) => a + c.n, 0);
+const link = (params: Record<string, string | number | null>) => {
+  const u = new URLSearchParams();
+  const merged = { status, q: search || null, ...params };
+  for (const [k, v] of Object.entries(merged)) if (v) u.set(k, String(v));
+  const qs = u.toString();
+  return `/admin/quotes${qs ? `?${qs}` : ''}`;
+};
+const pages = Math.ceil(total / PAGE);
+---
+
+<Admin title="Quote requests" section="quotes">
+  <div class="a-head">
+    <div>
+      <h1>Quote requests</h1>
+      <p>Everything sent through the website’s quote form, newest first.</p>
+    </div>
+  </div>
+
+  <nav class="tabs" aria-label="Filter by status">
+    <a href={link({ status: null, page: null })} aria-current={!status ? 'page' : undefined}>All ({all})</a>
+    {
+      STATUSES.map((s) => (
+        <a href={link({ status: s, page: null })} aria-current={status === s ? 'page' : undefined}>
+          {STATUS_LABEL[s]} ({countOf(s)})
+        </a>
+      ))
+    }
+  </nav>
+
+  <form method="get" class="row" style="margin-bottom:16px" role="search">
+    {status && <input type="hidden" name="status" value={status} />}
+    <label class="sr-only" for="q">Search requests</label>
+    <input id="q" type="search" name="q" value={search} placeholder="Search name, email, phone, city…" style="flex:1;min-width:200px;min-height:46px;padding:10px 12px;border:1px solid #8792aa;border-radius:10px;font:inherit" />
+    <button class="btn" type="submit">Search</button>
+    {search && <a class="btn" href={link({ q: null, page: null })}>Clear</a>}
+  </form>
+
+  {
+    rows.length === 0 ? (
+      <p class="empty">{search || status ? 'No requests match.' : 'No quote requests yet.'}</p>
+    ) : (
+      <table class="t">
+        <thead>
+          <tr>
+            <th scope="col">From</th>
+            <th scope="col">Event</th>
+            <th scope="col">Rentals</th>
+            <th scope="col">Received</th>
+            <th scope="col">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((q) => (
+            <tr>
+              <td>
+                <a class="rowlink" href={`/admin/quotes/${q.id}`}>{q.name}</a>
+                <br />
+                <span class="hint" style="margin:0">{q.email}</span>
+              </td>
+              <td data-label="Event">
+                {q.eventType || '—'}
+                {q.eventDate && (
+                  <>
+                    <br />
+                    <span class="hint" style="margin:0">{formatDate(q.eventDate)}</span>
+                  </>
+                )}
+              </td>
+              <td data-label="Rentals">{q.equipment.join(', ') || '—'}</td>
+              <td data-label="Received">{formatWhen(q.createdAt)}</td>
+              <td>
+                <span class:list={['pill', q.status]}>{STATUS_LABEL[q.status]}</span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )
+  }
+
+  {
+    pages > 1 && (
+      <nav class="row" style="margin-top:16px" aria-label="Pages">
+        {page > 1 && <a class="btn" href={link({ page: page - 1 })}>← Newer</a>}
+        <span>Page {page} of {pages}</span>
+        {page < pages && <a class="btn" href={link({ page: page + 1 })}>Older →</a>}
+      </nav>
+    )
+  }
+</Admin>

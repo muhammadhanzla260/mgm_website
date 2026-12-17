@@ -1,0 +1,102 @@
+---
+import { eq } from 'drizzle-orm';
+import { db, schema } from '../../../db/client';
+import Admin from '../../../layouts/Admin.astro';
+import { withFlash } from '../../../lib/admin';
+import { quoteRows } from '../../../lib/quotes';
+import { formatDate, formatTime, formatWhen, STATUSES, STATUS_HELP, STATUS_LABEL } from '../../../lib/quote-admin';
+import { intOrNull, str } from '../../../lib/text';
+import type { QuoteStatus } from '../../../db/schema';
+
+const Q = schema.quotes;
+const id = intOrNull(Astro.params.id ?? null);
+const [q] = id ? await db().select().from(Q).where(eq(Q.id, id)) : [];
+if (!q) return Astro.rewrite('/404');
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  if (form.get('action') === 'delete') {
+    await db().delete(Q).where(eq(Q.id, q.id));
+    return Astro.redirect(withFlash('/admin/quotes', `Request from ${q.name} deleted.`), 303);
+  }
+  const s = String(form.get('status') ?? '');
+  const status = STATUSES.includes(s as QuoteStatus) ? (s as QuoteStatus) : q.status;
+  await db().update(Q).set({ status, adminNotes: str(form, 'adminNotes', 8000), updatedAt: new Date() }).where(eq(Q.id, q.id));
+  return Astro.redirect(withFlash(`/admin/quotes/${q.id}`, 'Saved.'), 303);
+}
+
+const pretty = {
+  ...q,
+  eventDate: q.eventDate ? formatDate(q.eventDate) : '',
+  startTime: q.startTime ? formatTime(q.startTime) : '',
+  endTime: q.endTime ? formatTime(q.endTime) : '',
+};
+const rows = quoteRows(pretty).filter(([k, v]) => v && k !== 'Name');
+const subject = `Your MGM Fun quote request${q.eventDate ? ` for ${formatDate(q.eventDate)}` : ''}`;
+const mailto = `mailto:${encodeURIComponent(q.email)}?subject=${encodeURIComponent(subject)}`;
+const tel = q.phone.replace(/[^\d+]/g, '');
+---
+
+<Admin title={`Request from ${q.name}`} section="quotes">
+  <p class="crumbs"><a href="/admin/quotes">← All requests</a></p>
+  <div class="a-head">
+    <div>
+      <h1>{q.name}</h1>
+      <p>Received {formatWhen(q.createdAt)}{q.emailSent ? ' · emailed to you' : ''}</p>
+    </div>
+    <div class="row">
+      <a class="btn primary" href={mailto}>Reply by email</a>
+      {tel && <a class="btn" href={`tel:${tel}`}>Call {q.phone}</a>}
+    </div>
+  </div>
+
+  <div class="grid2" style="align-items:start">
+    <section class="card">
+      <h2 style="margin-bottom:12px">Request</h2>
+      <dl class="kv">
+        {
+          rows.map(([k, v]) => (
+            <>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </>
+          ))
+        }
+      </dl>
+    </section>
+
+    <form method="post" class="card stack">
+      <h2>Follow-up</h2>
+      <fieldset>
+        <legend class="lbl">Status</legend>
+        <div class="stack" style="gap:8px">
+          {
+            STATUSES.map((s) => (
+              <label class="check" style="font-weight:400">
+                <input type="radio" name="status" value={s} checked={q.status === s} />
+                <span>
+                  <strong>{STATUS_LABEL[s]}</strong> · {STATUS_HELP[s]}
+                </span>
+              </label>
+            ))
+          }
+        </div>
+      </fieldset>
+      <div>
+        <label class="lbl" for="adminNotes">Private notes</label>
+        <span class="hint">Only you see these. For example the price you quoted.</span>
+        <textarea id="adminNotes" name="adminNotes" rows="6">{q.adminNotes}</textarea>
+      </div>
+      <div><button class="btn primary" type="submit">Save</button></div>
+    </form>
+  </div>
+
+  <section class="card" style="margin-top:32px">
+    <h2>Delete this request</h2>
+    <p class="help">Only for spam or test requests. To keep a record, set the status to Closed instead.</p>
+    <form method="post" data-confirm={`Delete the request from ${q.name}? This can’t be undone.`}>
+      <input type="hidden" name="action" value="delete" />
+      <button class="btn danger" type="submit">Delete request</button>
+    </form>
+  </section>
+</Admin>

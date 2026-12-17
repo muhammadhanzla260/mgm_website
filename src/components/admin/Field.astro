@@ -1,0 +1,33 @@
+---
+/** One labelled input with optional hint and error, wired for screen readers. */
+interface Props {
+  name: string;
+  label: string;
+  value?: string | null;
+  hint?: string;
+  error?: string;
+  type?: 'text' | 'textarea' | 'email' | 'url' | 'password' | 'tel';
+  rows?: number;
+  required?: boolean;
+  maxlength?: number;
+  autocomplete?: string;
+  placeholder?: string;
+  id?: string;
+}
+const { name, label, value, hint, error, type = 'text', rows = 4, required, maxlength, autocomplete, placeholder } = Astro.props;
+const id = Astro.props.id ?? `f-${name}`;
+const describedBy = [hint && `${id}-hint`, error && `${id}-err`].filter(Boolean).join(' ') || undefined;
+---
+
+<div class="field">
+  <label class="lbl" for={id}>{label}{required && <span aria-hidden="true"> *</span>}</label>
+  {hint && <span class="hint" id={`${id}-hint`}>{hint}</span>}
+  {
+    type === 'textarea' ? (
+      <textarea id={id} name={name} rows={rows} required={required} maxlength={maxlength} placeholder={placeholder} aria-describedby={describedBy} aria-invalid={error ? 'true' : undefined}>{value ?? ''}</textarea>
+    ) : (
+      <input id={id} name={name} type={type} value={value ?? ''} required={required} maxlength={maxlength} autocomplete={autocomplete} placeholder={placeholder} aria-describedby={describedBy} aria-invalid={error ? 'true' : undefined} />
+    )
+  }
+  {error && <p class="err" id={`${id}-err`}>{error}</p>}
+</div>

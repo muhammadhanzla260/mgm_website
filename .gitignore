@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.astro/
+.pgdata/
+uploads/
+.env
+.env.*
+!.env.example
+test-results/
+playwright-report/
+qa/output/
+deploy/out/
+*.log

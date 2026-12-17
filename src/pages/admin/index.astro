@@ -1,0 +1,85 @@
+---
+import { count, desc, eq } from 'drizzle-orm';
+import { db, schema } from '../../db/client';
+import Admin from '../../layouts/Admin.astro';
+import { allProducts } from '../../lib/content';
+import { mailConfigured } from '../../lib/email';
+import { getSetting } from '../../lib/settings';
+import { formatDate, STATUS_LABEL } from '../../lib/quote-admin';
+
+const [{ n: newCount }] = await db().select({ n: count() }).from(schema.quotes).where(eq(schema.quotes.status, 'new'));
+const latest = await db().select().from(schema.quotes).orderBy(desc(schema.quotes.createdAt)).limit(5);
+const products = await allProducts();
+const site = await getSetting('site');
+const live = products.filter((p) => p.published).length;
+const mailOk = mailConfigured() && !!site.notifyEmail;
+---
+
+<Admin title="Dashboard" section="dashboard">
+  <div class="a-head">
+    <div>
+      <h1>Hello{Astro.locals.user ? `, ${Astro.locals.user.name.split(' ')[0]}` : ''}</h1>
+      <p>What would you like to do?</p>
+    </div>
+  </div>
+
+  {
+    !mailOk && (
+      <p class="note" style="margin-bottom:16px">
+        {!site.notifyEmail
+          ? 'Quote requests are saved here, but no email address is set to receive them. '
+          : 'Quote requests are saved here, but email sending isn’t set up on the server yet. '}
+        {!site.notifyEmail && <a href="/admin/settings">Add an email address in Site settings</a>}
+      </p>
+    )
+  }
+
+  <div class="stats">
+    <a class="card stat" href="/admin/quotes?status=new">
+      <strong>{newCount}</strong>
+      <span>new quote {newCount === 1 ? 'request' : 'requests'}</span>
+    </a>
+    <a class="card stat" href="/admin/products">
+      <strong>{live}</strong>
+      <span>rentals on the website{products.length > live ? ` (${products.length - live} hidden)` : ''}</span>
+    </a>
+  </div>
+
+  <div class="card">
+    <h2>Quick actions</h2>
+    <div class="row" style="margin-top:12px">
+      <a class="btn primary" href="/admin/products/new">+ Add a rental</a>
+      <a class="btn" href="/admin/slides">Change homepage slides</a>
+      <a class="btn" href="/admin/faqs/new">+ Add a FAQ</a>
+      <a class="btn" href="/admin/pages">Edit page text</a>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="a-head" style="margin-bottom:8px">
+      <h2>Latest quote requests</h2>
+      <a href="/admin/quotes">See all</a>
+    </div>
+    {
+      latest.length === 0 ? (
+        <p class="help">No requests yet. They’ll show up here when visitors send the quote form.</p>
+      ) : (
+        <ul class="list">
+          {latest.map((q) => (
+            <li>
+              <a class="item" href={`/admin/quotes/${q.id}`} style="grid-template-columns:1fr auto;text-decoration:none;color:inherit">
+                <span class="meta">
+                  <strong>{q.name}</strong>
+                  <span>
+                    {[q.eventType, q.eventDate && `event on ${formatDate(q.eventDate)}`].filter(Boolean).join(' · ') || q.email}
+                  </span>
+                </span>
+                <span class:list={['pill', q.status]}>{STATUS_LABEL[q.status]}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )
+    }
+  </div>
+</Admin>

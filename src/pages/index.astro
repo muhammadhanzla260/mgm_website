@@ -1,0 +1,184 @@
+---
+import FaqList from '../components/FaqList.astro';
+import Img from '../components/Img.astro';
+import ProductGrid from '../components/ProductGrid.astro';
+import QuoteBand from '../components/QuoteBand.astro';
+import Base from '../layouts/Base.astro';
+import { eventTypes, heroSlides, publishedFaqs, publishedProducts } from '../lib/content';
+import { getSettings } from '../lib/settings';
+
+const { home, quoteBand, site } = await getSettings(['home', 'quoteBand', 'site']);
+const [products, slides, events, faqs] = await Promise.all([publishedProducts(), heroSlides(), eventTypes(), publishedFaqs()]);
+const shown = slides.filter((s) => s.media);
+const first = shown[0];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'LocalBusiness',
+    name: site.businessName,
+    url: 'https://www.mgmfunusa.com/',
+    logo: 'https://www.mgmfunusa.com/mgm-fun-logo.png',
+    description: home.seoDescription,
+    ...(site.phone ? { telephone: site.phone } : {}),
+    ...(site.email ? { email: site.email } : {}),
+    ...(site.address ? { address: site.address } : {}),
+    ...(site.serviceArea ? { areaServed: site.serviceArea } : {}),
+  },
+];
+---
+
+<Base title={home.seoTitle} description={home.seoDescription} path="/" current="/" image={first?.media} jsonLd={jsonLd}>
+  <section class="home-hero on-dark" data-slider aria-roledescription="carousel" aria-label="Featured rentals">
+    {
+      shown.length > 0 && (
+        <div class="slides">
+          {shown.map((s, i) => (
+            <div class:list={['slide', { 'is-active': i === 0 }]} data-title={s.title} data-text={s.text} data-href={s.productSlug ? `/${s.productSlug}` : ''} aria-hidden={i === 0 ? undefined : 'true'}>
+              <Img media={s.media} sizes="100vw" priority={i === 0} />
+            </div>
+          ))}
+        </div>
+      )
+    }
+    <div class="wrap home-hero-in">
+      <div>
+        <p class="eyebrow">{home.eyebrow}</p>
+        <h1>{home.titleLine1}<br /><span class="line2">{home.titleLine2}</span></h1>
+        <p class="lead">{home.lead}</p>
+        <div class="btn-row">
+          <a class="btn btn-primary" href="/contactus">Request a Quote <span class="arr" aria-hidden="true">→</span></a>
+          <a class="btn btn-light" href="/rentals">Explore Our Rentals</a>
+        </div>
+      </div>
+      {
+        first && (
+          <aside class="now-card" aria-live="polite">
+            <p class="label">Now showing</p>
+            {first.productSlug ? <a class="title" href={`/${first.productSlug}`} data-now-title>{first.title}</a> : <span class="title" data-now-title>{first.title}</span>}
+            <p data-now-text>{first.text}</p>
+            {shown.length > 1 && (
+              <div class="dots">
+                {shown.map((s, i) => (
+                  <button type="button" aria-label={`Show ${s.title}`} aria-current={i === 0 ? 'true' : 'false'} data-dot={i} />
+                ))}
+              </div>
+            )}
+          </aside>
+        )
+      }
+    </div>
+  </section>
+
+  <ProductGrid products={products} eyebrow={home.rentalsEyebrow} title={home.rentalsTitle} lead={home.rentalsLead} />
+
+  {
+    events.length > 0 && (
+      <section class="section" aria-labelledby="events-title">
+        <div class="wrap">
+          <div class="sec-head">
+            <div>
+              <p class="eyebrow">{home.eventsEyebrow}</p>
+              <h2 class="h2" id="events-title">{home.eventsTitle}</h2>
+            </div>
+            <p class="lead">{home.eventsLead}</p>
+          </div>
+          <ul class="event-list home-events">
+            {events.map((e, i) => (
+              <li class="event-item">
+                <div class="photo"><Img media={e.media} sizes="(min-width: 1000px) 380px, (min-width: 700px) 45vw, 92vw" /></div>
+                <div class="txt">
+                  <h3><span class="num">{String(i + 1).padStart(2, '0')}</span>{e.title}</h3>
+                  <p>{e.text}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <p style="margin-top:32px"><a class="btn btn-outline" href="/event-types">See all event types</a></p>
+        </div>
+      </section>
+    )
+  }
+
+  <section class="section steps-sec on-dark" aria-labelledby="steps-title">
+    <div class="wrap">
+      <p class="eyebrow">{home.stepsEyebrow}</p>
+      <h2 class="h2" id="steps-title" style="margin-bottom:48px">{home.stepsTitle}</h2>
+      <ol class="steps">
+        {home.steps.map((s) => (
+          <li><h3>{s.title}</h3><p>{s.text}</p></li>
+        ))}
+      </ol>
+    </div>
+  </section>
+
+  {
+    faqs.length > 0 && (
+      <section class="section" aria-labelledby="faq-title">
+        <div class="wrap faq-grid">
+          <div>
+            <p class="eyebrow">{home.faqEyebrow}</p>
+            <h2 class="h2" id="faq-title">{home.faqTitle}</h2>
+            <p class="lead" style="margin:16px 0 24px">{home.faqLead}</p>
+            <a class="btn btn-outline" href="/faqs">See all FAQs</a>
+          </div>
+          <FaqList faqs={faqs.slice(0, 4)} />
+        </div>
+      </section>
+    )
+  }
+
+  <QuoteBand band={quoteBand} />
+</Base>
+
+<style>
+  .home-events { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 20px; }
+</style>
+
+<script>
+  // Homepage slider: rotates every 6 s, pauses on hover/focus and when the tab is hidden,
+  // and stays still for people who ask for reduced motion.
+  const root = document.querySelector<HTMLElement>('[data-slider]');
+  const slides = root ? [...root.querySelectorAll<HTMLElement>('.slide')] : [];
+  if (root && slides.length > 1) {
+    const dots = [...root.querySelectorAll<HTMLButtonElement>('[data-dot]')];
+    const title = root.querySelector<HTMLElement>('[data-now-title]');
+    const text = root.querySelector<HTMLElement>('[data-now-text]');
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let index = 0;
+    let timer: number | undefined;
+    let paused = false;
+
+    const show = (i: number) => {
+      index = (i + slides.length) % slides.length;
+      slides.forEach((s, n) => {
+        s.classList.toggle('is-active', n === index);
+        if (n === index) s.removeAttribute('aria-hidden');
+        else s.setAttribute('aria-hidden', 'true');
+        // Lazy slides load once they are about to be shown.
+        if (n === index) s.querySelector('img')?.setAttribute('loading', 'eager');
+      });
+      dots.forEach((d, n) => d.setAttribute('aria-current', String(n === index)));
+      const s = slides[index];
+      if (title) {
+        title.textContent = s.dataset.title ?? '';
+        if (title instanceof HTMLAnchorElement && s.dataset.href) title.href = s.dataset.href;
+      }
+      if (text) text.textContent = s.dataset.text ?? '';
+    };
+    const tick = () => {
+      if (!paused && !document.hidden) show(index + 1);
+    };
+    const start = () => {
+      if (still) return;
+      clearInterval(timer);
+      timer = window.setInterval(tick, 6000);
+    };
+    dots.forEach((d, n) => d.addEventListener('click', () => { show(n); start(); }));
+    root.addEventListener('pointerenter', () => (paused = true));
+    root.addEventListener('pointerleave', () => (paused = false));
+    root.addEventListener('focusin', () => (paused = true));
+    root.addEventListener('focusout', () => (paused = false));
+    start();
+  }
+</script>

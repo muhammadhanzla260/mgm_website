@@ -1,0 +1,31 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import { SECTIONS } from '../../../lib/admin-pages';
+---
+
+<Admin title="Page text" section="pages">
+  <div class="a-head">
+    <div>
+      <h1>Page text</h1>
+      <p>Headings, paragraphs and photos of each page. Pick a page to edit.</p>
+    </div>
+  </div>
+  <ul class="list">
+    {
+      SECTIONS.map((s) => (
+        <li>
+          <a class="item" href={`/admin/pages/${s.key}`} style="grid-template-columns:1fr auto;text-decoration:none;color:inherit">
+            <span class="meta">
+              <strong>{s.title}</strong>
+              <span>{s.description}</span>
+            </span>
+            <span class="btn small">Edit</span>
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+  <p class="note" style="margin-top:16px">
+    Rentals, slides, event types and FAQs have their own screens in the menu. Contact details are in <a href="/admin/settings">Site settings</a>.
+  </p>
+</Admin>

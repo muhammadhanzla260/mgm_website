@@ -1,0 +1,31 @@
+---
+import FaqList from '../components/FaqList.astro';
+import PageHero from '../components/PageHero.astro';
+import QuoteBand from '../components/QuoteBand.astro';
+import Base from '../layouts/Base.astro';
+import { mediaById, publishedFaqs } from '../lib/content';
+import { getSettings } from '../lib/settings';
+
+const { faqPage: pg, quoteBand } = await getSettings(['faqPage', 'quoteBand']);
+const faqs = await publishedFaqs();
+const hero = await mediaById(pg.heroImageId);
+const jsonLd = faqs.length
+  ? [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'FAQPage',
+        mainEntity: faqs.map((f) => ({ '@type': 'Question', name: f.question, acceptedAnswer: { '@type': 'Answer', text: f.answer } })),
+      },
+    ]
+  : [];
+---
+
+<Base title={pg.seoTitle} description={pg.seoDescription} path="/faqs" current="/faqs" image={hero} jsonLd={jsonLd}>
+  <PageHero eyebrow={pg.eyebrow} title={pg.title} lead={pg.lead} media={hero} accent="yellow" />
+  <section class="section">
+    <div class="wrap">
+      <FaqList faqs={faqs} page />
+    </div>
+  </section>
+  <QuoteBand band={quoteBand} />
+</Base>

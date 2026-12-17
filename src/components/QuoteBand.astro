@@ -1,0 +1,20 @@
+---
+import type { Settings } from '../lib/settings';
+
+interface Props {
+  band: Settings['quoteBand'];
+  href?: string;
+}
+const { band, href = '/contactus' } = Astro.props;
+---
+
+<section class="quote-band" aria-labelledby="quote-band-title">
+  <div class="wrap">
+    <div class="quote-box">
+      <p class="eyebrow">{band.eyebrow}</p>
+      <h2 id="quote-band-title">{band.title}</h2>
+      <p>{band.text}</p>
+      <a class="btn btn-blue" href={href}>Request a Quote <span class="arr" aria-hidden="true">→</span></a>
+    </div>
+  </div>
+</section>
