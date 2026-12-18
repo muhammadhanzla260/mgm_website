@@ -35,7 +35,7 @@ export function mediaSrcset(m: Pick<Media, 'key' | 'widths'>) {
 }
 
 /** Turns an uploaded image into WebP files at several widths and records it. */
-export async function saveUpload(file: File, alt = ''): Promise<Media> {
+export async function saveUpload(file: File, alt = '', rhFileId: string | null = null): Promise<Media> {
   if (!file || file.size === 0) throw new Error('Choose a photo to upload.');
   if (file.size > MAX_UPLOAD_BYTES) throw new Error('That photo is larger than 25 MB. Please use a smaller one.');
   if (file.type && !ACCEPTED.includes(file.type)) throw new Error('Please upload a JPG, PNG, WebP or HEIC photo.');
@@ -68,7 +68,7 @@ export async function saveUpload(file: File, alt = ''): Promise<Media> {
 
   const [row] = await db()
     .insert(schema.media)
-    .values({ key, originalName: file.name.slice(0, 200), alt: alt.trim(), width, height, widths: unique })
+    .values({ key, rhFileId, originalName: file.name.slice(0, 200), alt: alt.trim(), width, height, widths: unique })
     .returning();
   invalidate();
   return row;

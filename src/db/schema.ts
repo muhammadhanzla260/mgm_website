@@ -62,6 +62,8 @@ export const loginAttempts = pgTable(
 export const media = pgTable('media', {
   id: serial('id').primaryKey(),
   key: text('key').notNull().unique(),
+  /** Rent Hatch file id when the photo was synced from Rent Hatch. */
+  rhFileId: text('rh_file_id').unique(),
   originalName: text('original_name').notNull(),
   alt: text('alt').notNull().default(''),
   width: integer('width').notNull(),
@@ -77,6 +79,8 @@ export type ProductIcon = 'climb' | 'bungee' | 'spin' | 'screen' | 'star';
 export const products = pgTable('products', {
   id: serial('id').primaryKey(),
   slug: text('slug').notNull().unique(),
+  /** Rent Hatch product id when the product was synced from Rent Hatch. */
+  rhProductId: text('rh_product_id').unique(),
   name: text('name').notNull(),
   /** One line, shown on cards. */
   summary: text('summary').notNull().default(''),
