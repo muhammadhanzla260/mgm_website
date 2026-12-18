@@ -100,7 +100,13 @@ export async function syncProduct(input: SyncInput): Promise<SyncResult> {
   } else {
     [row] = await db()
       .update(P)
-      .set({ name: input.name, description, published: shown, ...(row!.summary ? {} : { summary: summaryOf(description) }), updatedAt: new Date() })
+      .set({
+        name: input.name,
+        // Rent Hatch descriptions are often empty: never blank the website's own text with nothing.
+        ...(description ? { description, ...(row!.summary ? {} : { summary: summaryOf(description) }) } : {}),
+        published: shown,
+        updatedAt: new Date(),
+      })
       .where(eq(P.id, row.id))
       .returning();
   }
@@ -155,7 +161,7 @@ export async function syncProduct(input: SyncInput): Promise<SyncResult> {
     if (l.rhFileId && order.has(l.rhFileId)) await db().update(schema.productImages).set({ sortOrder: order.get(l.rhFileId)! }).where(and(eq(schema.productImages.id, l.linkId)));
   }
 
-  await rebaseDraft(productId, addedMedia, staleMedia);
+  await rebaseDraft(productId, addedMedia, staleMedia, !!description);
   invalidate();
   return { id: input.id, websiteId: productId, slug: row!.slug, created: !existing, photosAdded, photosRemoved: stale.length, shown };
 }
@@ -164,11 +170,13 @@ export async function syncProduct(input: SyncInput): Promise<SyncResult> {
  * An open admin draft is laid over the row when it is published, so it would undo this sync (old name,
  * old text, old photo list). Drop the fields Rent Hatch owns from the draft and keep the rest of it.
  */
-async function rebaseDraft(productId: number, added: number[], stale: number[]) {
+async function rebaseDraft(productId: number, added: number[], stale: number[], syncedDescription: boolean) {
   const key = `product:${productId}`;
   const draft = await getDraft('product', productId);
   if (!draft) return;
   const { name: _n, description: _d, published: _p, ...rest } = draft as Record<string, unknown>;
+  // Keep a pending description edit when Rent Hatch sent no text of its own.
+  if (!syncedDescription && _d !== undefined) rest.description = _d;
   if (Array.isArray(rest.gallery)) {
     const gallery = (rest.gallery as number[]).filter((id) => !stale.includes(id));
     for (const id of added) if (!gallery.includes(id)) gallery.push(id);
