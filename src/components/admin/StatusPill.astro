@@ -1,0 +1,11 @@
+---
+import type { Change } from '../../lib/drafts';
+
+interface Props {
+  status: Change['status'] | null;
+}
+const LABEL = { new: 'Not published', changed: 'Unpublished changes', deleted: 'Will be deleted' } as const;
+const { status } = Astro.props;
+---
+
+{status && <span class:list={['pill', status]}>{LABEL[status]}</span>}

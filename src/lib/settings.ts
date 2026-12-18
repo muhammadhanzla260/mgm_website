@@ -1,6 +1,8 @@
-﻿import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { db, schema } from '../db/client';
 import { cached, invalidate } from './cache';
+import { draftsOf } from './drafts';
+import { isPreview } from './preview';
 
 /** Every editable text block and setting, with the value used until the admin changes it. */
 export const DEFAULTS = {
@@ -126,10 +128,13 @@ export async function getSettings<K extends SettingsKey>(keys: K[]): Promise<Pic
   const rows = await cached(`settings:${keys.join(',')}`, () =>
     db().select().from(schema.settings).where(inArray(schema.settings.key, keys)),
   );
+  // In preview, unpublished page-text drafts replace the published values.
+  const drafts = isPreview() ? await draftsOf('setting') : null;
   const out = {} as Pick<Settings, K>;
   for (const k of keys) {
     const row = rows.find((r) => r.key === k);
-    out[k] = { ...DEFAULTS[k], ...((row?.value as object) ?? {}) } as Settings[K];
+    const value = drafts?.get(k) ?? (row?.value as object) ?? {};
+    out[k] = { ...DEFAULTS[k], ...value } as Settings[K];
   }
   return out;
 }

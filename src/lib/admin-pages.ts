@@ -266,3 +266,27 @@ export async function readSection(
   }
   return { value, errors };
 }
+
+/** Other things shown on each page, which have their own screens. */
+export const ALSO: Record<string, { href: string; label: string; what: string }[]> = {
+  home: [
+    { href: '/admin/slides', label: 'Homepage slides', what: 'Photos and captions at the top' },
+    { href: '/admin/products', label: 'Rentals', what: 'Rental cards and their photos' },
+    { href: '/admin/events', label: 'Event types', what: 'Event rows and their photos' },
+    { href: '/admin/faqs', label: 'FAQs', what: 'Questions near the bottom' },
+    { href: '/admin/pages/quoteBand', label: 'Quote banner', what: 'The “Let’s plan your event” box' },
+  ],
+  rentalsPage: [
+    { href: '/admin/products', label: 'Rentals', what: 'Rental cards and their photos' },
+    { href: '/admin/pages/quoteBand', label: 'Quote banner', what: 'The box at the bottom' },
+  ],
+  eventTypesPage: [{ href: '/admin/events', label: 'Event types', what: 'Each event row, its text and photo' }],
+  aboutPage: [{ href: '/admin/pages/quoteBand', label: 'Quote banner', what: 'The box at the bottom' }],
+  faqPage: [{ href: '/admin/faqs', label: 'FAQs', what: 'The questions and answers' }],
+  contactPage: [
+    { href: '/admin/products', label: 'Rentals', what: 'The equipment choices on the form' },
+    { href: '/admin/settings', label: 'Site settings', what: 'Event type choices, where requests are emailed' },
+  ],
+  quoteBand: [],
+  site: [],
+};

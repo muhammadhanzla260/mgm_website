@@ -47,6 +47,30 @@ const ogImage = image ? origin + mediaUrl(image, 1200) : undefined;
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
+    {
+      Astro.locals.preview && (
+        <>
+          <p class="preview-flag" role="status">Preview: includes unpublished changes</p>
+          <script is:inline>
+            // Keep preview on while clicking around, and never send real quote requests from it.
+            document.querySelectorAll('a[href^="/"]').forEach((a) => {
+              const u = new URL(a.href);
+              if (!u.pathname.startsWith('/admin') && !u.pathname.startsWith('/media')) {
+                u.searchParams.set('preview', '1');
+                a.href = u.pathname + u.search + u.hash;
+              }
+            });
+            document.addEventListener('submit', (e) => {
+              e.preventDefault();
+              alert('This is a preview. Forms are switched off here.');
+            });
+          </script>
+          <style is:inline>
+            .preview-flag{position:fixed;left:12px;bottom:12px;z-index:9999;margin:0;padding:8px 14px;border-radius:999px;background:#ff6b35;color:#fff;font:600 13px/1.2 system-ui,sans-serif;box-shadow:0 6px 18px rgb(0 0 0 / .25);pointer-events:none}
+          </style>
+        </>
+      )
+    }
     <Header current={current} signInUrl={site.signInUrl} ticker={site.ticker} productNames={products.map((p) => p.name)} />
     <main id="main" tabindex="-1">
       <slot />

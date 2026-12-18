@@ -1,12 +1,13 @@
 # MGM Fun website
 
-Website and admin panel for MGM Fun (rock wall, Eurobungee and human gyroscope rentals),
+Website and admin panel for MGM Fun (rock wall, Eurobungee, human gyroscope and LED screen rentals),
 www.mgmfunusa.com.
 
 - **Astro 7** in server mode on Node (`@astrojs/node` standalone), no client framework.
 - **Postgres** through Drizzle ORM: Neon in production, an embedded Postgres locally.
 - **Admin** at `/admin`: rentals and their photos, homepage slides, event types, FAQs, page
-  text, photo library, quote requests, site settings.
+  text, photo library, quote requests, site settings. Edits are drafts with a side-by-side
+  preview (?preview=1 for signed-in admins) until published from the admin.
 - Photos are converted to WebP at several widths with sharp and served from `/media/…`.
 - Quote form works without JavaScript; requests are stored and emailed over SMTP.
 

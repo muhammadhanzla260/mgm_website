@@ -1,24 +1,30 @@
 ---
-import { eq } from 'drizzle-orm';
 import { db, schema } from '../../../db/client';
+import DraftBar from '../../../components/admin/DraftBar.astro';
 import Field from '../../../components/admin/Field.astro';
 import PhotoField from '../../../components/admin/PhotoField.astro';
+import PreviewPane from '../../../components/admin/PreviewPane.astro';
+import SaveBar from '../../../components/admin/SaveBar.astro';
 import Admin from '../../../layouts/Admin.astro';
 import { allMedia, nextSortOrder, readPhotoField, withFlash } from '../../../lib/admin';
-import { invalidate } from '../../../lib/cache';
+import { eventTypes } from '../../../lib/content';
+import { afterSave, draftAction, publish, saveDraft } from '../../../lib/drafts';
 import { intOrNull, str } from '../../../lib/text';
 
 const E = schema.eventTypes;
 const isNew = Astro.params.id === 'new';
 const id = isNew ? null : intOrNull(Astro.params.id ?? null);
-const [existing] = id ? await db().select().from(E).where(eq(E.id, id)) : [];
-if (!isNew && !existing) return Astro.rewrite('/404');
+const current = id ? (await eventTypes()).find((e) => e.id === id) : undefined;
+if (!isNew && !current) return Astro.rewrite('/404');
 
-let values = { title: existing?.title ?? '', text: existing?.text ?? '', mediaId: existing?.mediaId ?? null };
+let values = { title: current?.title ?? '', text: current?.text ?? '', mediaId: current?.mediaId ?? null };
 const errors: Record<string, string> = {};
+const back = id ? `/admin/events/${id}` : '/admin/events';
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
+  const done = id ? await draftAction(String(form.get('action') ?? ''), 'event', id, back) : null;
+  if (done) return Astro.redirect(done, 303);
   values = { title: str(form, 'title', 120), text: str(form, 'text', 1000), mediaId: values.mediaId };
   if (!values.title) errors.title = 'Enter a name for this event type.';
   try {
@@ -27,34 +33,42 @@ if (Astro.request.method === 'POST') {
     errors.photo = (err as Error).message;
   }
   if (!Object.keys(errors).length) {
-    if (id) await db().update(E).set({ ...values, updatedAt: new Date() }).where(eq(E.id, id));
-    else await db().insert(E).values({ ...values, sortOrder: await nextSortOrder(E) });
-    invalidate();
-    return Astro.redirect(withFlash('/admin/events', isNew ? 'Event type added.' : 'Event type saved.'), 303);
+    const then = String(form.get('then') ?? 'draft');
+    if (id) {
+      await saveDraft('event', id, values);
+      return Astro.redirect(await afterSave(then, 'event', id, back), 303);
+    }
+    const [row] = await db().insert(E).values({ ...values, live: false, sortOrder: await nextSortOrder(E) }).returning();
+    if (then === 'publish') {
+      await publish('event', row.id);
+      return Astro.redirect(withFlash('/admin/events', 'Event type added and published.'), 303);
+    }
+    return Astro.redirect(withFlash(`/admin/events/${row.id}`, 'Event type added as a draft. Check the preview, then publish.'), 303);
   }
   Astro.response.status = 422;
 }
 
 const library = await allMedia();
-const current = library.find((m) => m.id === values.mediaId) ?? null;
-const title = isNew ? 'Add an event type' : existing.title;
+const photo = library.find((m) => m.id === values.mediaId) ?? null;
+const title = isNew ? 'Add an event type' : current!.title;
 ---
 
 <Admin title={title} section="events">
   <p class="crumbs"><a href="/admin/events">← All event types</a></p>
   <div class="a-head"><h1>{title}</h1></div>
+  {!isNew && <DraftBar status={current!.status} noun="this event type" />}
   {Object.keys(errors).length > 0 && <p class="alert" role="alert">Please fix the {Object.keys(errors).length === 1 ? 'field' : 'fields'} marked below.</p>}
-  <form method="post" enctype="multipart/form-data" data-track>
-    <section class="card stack">
-      <Field name="title" label="Name" value={values.title} error={errors.title} required maxlength={120} hint="For example: School events" />
-      <Field name="text" label="Description" type="textarea" rows={4} value={values.text} maxlength={1000} />
-    </section>
-    <section class="card stack">
-      <PhotoField name="photo" label="Photo" hint="Pick a photo that isn’t already used on the homepage slider, so it doesn’t repeat." current={current} library={library} error={errors.photo} />
-    </section>
-    <div class="savebar">
-      <p>Changes show on the website as soon as you save.</p>
-      <button class="btn primary" type="submit">{isNew ? 'Add event type' : 'Save'}</button>
-    </div>
-  </form>
+  <div class="editor">
+    <form method="post" enctype="multipart/form-data" data-track>
+      <section class="card stack">
+        <Field name="title" label="Name" value={values.title} error={errors.title} required maxlength={120} hint="For example: School events" />
+        <Field name="text" label="Description" type="textarea" rows={4} value={values.text} maxlength={1000} />
+      </section>
+      <section class="card stack">
+        <PhotoField name="photo" label="Photo" hint="Pick a photo that isn’t already used on the homepage slider, so it doesn’t repeat." current={photo} library={library} error={errors.photo} />
+      </section>
+      <SaveBar draftLabel={isNew ? 'Add as draft' : 'Save draft'} publishLabel={isNew ? 'Add & publish' : 'Save & publish'} />
+    </form>
+    <PreviewPane path="/event-types" />
+  </div>
 </Admin>

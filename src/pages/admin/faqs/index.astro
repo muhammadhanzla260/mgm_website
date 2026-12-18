@@ -1,9 +1,8 @@
 ---
-import { eq } from 'drizzle-orm';
-import { db, schema } from '../../../db/client';
+import StatusPill from '../../../components/admin/StatusPill.astro';
 import Admin from '../../../layouts/Admin.astro';
-import { moveRow, withFlash } from '../../../lib/admin';
-import { invalidate } from '../../../lib/cache';
+import { withFlash } from '../../../lib/admin';
+import { deleteItem, moveInDraft, saveDraft } from '../../../lib/drafts';
 import { allFaqs } from '../../../lib/content';
 import { intOrNull } from '../../../lib/text';
 
@@ -12,18 +11,16 @@ if (Astro.request.method === 'POST') {
   const id = intOrNull(form.get('id'));
   const action = form.get('action');
   if (id && (action === 'up' || action === 'down')) {
-    await moveRow(schema.faqs, id, action);
-    return Astro.redirect(withFlash('/admin/faqs', 'Order saved.'), 303);
+    await moveInDraft('faq', await allFaqs(), id, action);
+    return Astro.redirect(withFlash('/admin/faqs', 'New order saved as a draft. Publish to show it on the website.'), 303);
   }
   if (id && (action === 'show' || action === 'hide')) {
-    await db().update(schema.faqs).set({ published: action === 'show', updatedAt: new Date() }).where(eq(schema.faqs.id, id));
-    invalidate();
-    return Astro.redirect(withFlash('/admin/faqs', action === 'show' ? 'Question is now on the website.' : 'Question hidden.'), 303);
+    await saveDraft('faq', id, { published: action === 'show' });
+    return Astro.redirect(withFlash('/admin/faqs', 'Saved as a draft. Publish to update the website.'), 303);
   }
   if (id && action === 'delete') {
-    await db().delete(schema.faqs).where(eq(schema.faqs.id, id));
-    invalidate();
-    return Astro.redirect(withFlash('/admin/faqs', 'Question deleted.'), 303);
+    await deleteItem('faq', id);
+    return Astro.redirect(withFlash('/admin/faqs', 'Marked for deletion. It disappears from the website when you publish.'), 303);
   }
   return Astro.redirect('/admin/faqs', 303);
 }
@@ -48,7 +45,7 @@ const faqs = await allFaqs();
             <div class="meta">
               <strong>{f.question}</strong>
               <span>
-                {!f.published && <span class="pill">Hidden</span>} {f.answer.slice(0, 120)}{f.answer.length > 120 ? '…' : ''}
+                <StatusPill status={f.status} /> {!f.published && <span class="pill">Hidden</span>} {f.answer.slice(0, 120)}{f.answer.length > 120 ? '…' : ''}
               </span>
             </div>
             <div class="actions" style="grid-column:auto;justify-content:flex-start">

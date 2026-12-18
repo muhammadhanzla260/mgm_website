@@ -1,0 +1,89 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { withFlash } from '../../lib/admin';
+import { discard, discardAll, kindLabel, pendingChanges, publish, publishAll, type Kind } from '../../lib/drafts';
+
+const KINDS: Kind[] = ['product', 'slide', 'event', 'faq', 'setting'];
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? '');
+  const kind = String(form.get('kind') ?? '') as Kind;
+  const id = String(form.get('id') ?? '');
+  if (action === 'publish-all') {
+    const n = (await pendingChanges()).length;
+    await publishAll();
+    return Astro.redirect(withFlash('/admin/publish', `Published ${n} ${n === 1 ? 'change' : 'changes'}. The website is up to date.`), 303);
+  }
+  if (action === 'discard-all') {
+    await discardAll();
+    return Astro.redirect(withFlash('/admin/publish', 'All unpublished changes were thrown away.'), 303);
+  }
+  if (KINDS.includes(kind) && id && (action === 'publish' || action === 'discard')) {
+    await (action === 'publish' ? publish(kind, id) : discard(kind, id));
+    return Astro.redirect(withFlash('/admin/publish', action === 'publish' ? 'Published.' : 'Discarded.'), 303);
+  }
+  return Astro.redirect('/admin/publish', 303);
+}
+
+const changes = await pendingChanges();
+const STATUS = { new: 'New', changed: 'Changed', deleted: 'Will be deleted' } as const;
+---
+
+<Admin title="Review & publish" section="publish">
+  <div class="a-head">
+    <div>
+      <h1>Review &amp; publish</h1>
+      <p>Changes you’ve saved as drafts. Visitors only see them after you publish.</p>
+    </div>
+    {
+      changes.length > 0 && (
+        <div class="row">
+          <a class="btn" href="/?preview=1" target="_blank" rel="noopener">Preview whole site ↗</a>
+          <form method="post">
+            <button class="btn primary" name="action" value="publish-all" data-confirm={`Publish all ${changes.length} changes to the live website?`}>
+              Publish all ({changes.length})
+            </button>
+          </form>
+        </div>
+      )
+    }
+  </div>
+
+  {
+    changes.length === 0 ? (
+      <p class="empty">Nothing waiting. Everything you’ve saved is live on the website.</p>
+    ) : (
+      <>
+        <ul class="list">
+          {changes.map((c) => (
+            <li class="item" style="grid-template-columns:1fr">
+              <div class="meta">
+                <strong>{c.label}</strong>
+                <span>
+                  <span class:list={['pill', c.status]}>{STATUS[c.status]}</span> {kindLabel(c.kind)}
+                </span>
+              </div>
+              <div class="actions" style="grid-column:auto;justify-content:flex-start">
+                <a class="btn small" href={c.edit}>Open</a>
+                <form method="post">
+                  <input type="hidden" name="kind" value={c.kind} />
+                  <input type="hidden" name="id" value={c.id} />
+                  <button class="btn small danger" name="action" value="discard" data-confirm={c.status === 'new' ? 'Remove this new item? It was never published.' : 'Throw away these changes?'}>
+                    {c.status === 'new' ? 'Remove' : 'Discard'}
+                  </button>
+                  <button class="btn small primary" name="action" value="publish">Publish</button>
+                </form>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <form method="post" style="margin-top:24px">
+          <button class="btn danger" name="action" value="discard-all" data-confirm="Throw away ALL unpublished changes? This can’t be undone.">
+            Discard all changes
+          </button>
+        </form>
+      </>
+    )
+  }
+</Admin>

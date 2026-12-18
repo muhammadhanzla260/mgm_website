@@ -2,6 +2,7 @@
 /** Renders the fields of a page-text section (see lib/admin-pages.ts). */
 import Field from './Field.astro';
 import PhotoField from './PhotoField.astro';
+import SaveBar from './SaveBar.astro';
 import { STEP_ROWS, type Section, type Step } from '../../lib/admin-pages';
 import type { Media } from '../../lib/media';
 
@@ -10,9 +11,8 @@ interface Props {
   values: Record<string, unknown>;
   errors: Record<string, string>;
   library: Media[];
-  submitLabel?: string;
 }
-const { section, values, errors, library, submitLabel = 'Save changes' } = Astro.props;
+const { section, values, errors, library } = Astro.props;
 const text = (name: string) => {
   const v = values[name];
   return Array.isArray(v) ? v.join('\n') : typeof v === 'string' ? v : '';
@@ -64,11 +64,5 @@ const steps = (values.steps as Step[] | undefined) ?? [];
       </section>
     ))
   }
-  <div class="savebar">
-    <p>Changes show on the website as soon as you save.</p>
-    <div class="row">
-      {section.view && <a class="btn" href={section.view} target="_blank" rel="noopener">View page ↗</a>}
-      <button class="btn primary" type="submit">{submitLabel}</button>
-    </div>
-  </div>
+  <SaveBar />
 </form>

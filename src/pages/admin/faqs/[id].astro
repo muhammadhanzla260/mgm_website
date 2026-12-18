@@ -1,31 +1,44 @@
 ---
-import { eq } from 'drizzle-orm';
 import { db, schema } from '../../../db/client';
+import DraftBar from '../../../components/admin/DraftBar.astro';
 import Field from '../../../components/admin/Field.astro';
+import PreviewPane from '../../../components/admin/PreviewPane.astro';
+import SaveBar from '../../../components/admin/SaveBar.astro';
 import Admin from '../../../layouts/Admin.astro';
 import { nextSortOrder, withFlash } from '../../../lib/admin';
-import { invalidate } from '../../../lib/cache';
+import { allFaqs } from '../../../lib/content';
+import { afterSave, draftAction, publish, saveDraft } from '../../../lib/drafts';
 import { intOrNull, str } from '../../../lib/text';
 
 const F = schema.faqs;
 const isNew = Astro.params.id === 'new';
 const id = isNew ? null : intOrNull(Astro.params.id ?? null);
-const [existing] = id ? await db().select().from(F).where(eq(F.id, id)) : [];
-if (!isNew && !existing) return Astro.rewrite('/404');
+const current = id ? (await allFaqs()).find((f) => f.id === id) : undefined;
+if (!isNew && !current) return Astro.rewrite('/404');
 
-let values = { question: existing?.question ?? '', answer: existing?.answer ?? '', published: existing?.published ?? true };
+let values = { question: current?.question ?? '', answer: current?.answer ?? '', published: current?.published ?? true };
 const errors: Record<string, string> = {};
+const back = id ? `/admin/faqs/${id}` : '/admin/faqs';
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
+  const done = id ? await draftAction(String(form.get('action') ?? ''), 'faq', id, back) : null;
+  if (done) return Astro.redirect(done, 303);
   values = { question: str(form, 'question', 300), answer: str(form, 'answer', 4000), published: form.get('published') === '1' };
   if (!values.question) errors.question = 'Enter the question.';
   if (!values.answer) errors.answer = 'Enter the answer.';
   if (!Object.keys(errors).length) {
-    if (id) await db().update(F).set({ ...values, updatedAt: new Date() }).where(eq(F.id, id));
-    else await db().insert(F).values({ ...values, sortOrder: await nextSortOrder(F) });
-    invalidate();
-    return Astro.redirect(withFlash('/admin/faqs', isNew ? 'Question added.' : 'Question saved.'), 303);
+    const then = String(form.get('then') ?? 'draft');
+    if (id) {
+      await saveDraft('faq', id, values);
+      return Astro.redirect(await afterSave(then, 'faq', id, back), 303);
+    }
+    const [row] = await db().insert(F).values({ ...values, live: false, sortOrder: await nextSortOrder(F) }).returning();
+    if (then === 'publish') {
+      await publish('faq', row.id);
+      return Astro.redirect(withFlash('/admin/faqs', 'Question added and published.'), 303);
+    }
+    return Astro.redirect(withFlash(`/admin/faqs/${row.id}`, 'Question added as a draft. Check the preview, then publish.'), 303);
   }
   Astro.response.status = 422;
 }
@@ -35,16 +48,17 @@ const title = isNew ? 'Add a question' : 'Edit question';
 <Admin title={title} section="faqs">
   <p class="crumbs"><a href="/admin/faqs">← All questions</a></p>
   <div class="a-head"><h1>{title}</h1></div>
+  {!isNew && <DraftBar status={current!.status} noun="this question" />}
   {Object.keys(errors).length > 0 && <p class="alert" role="alert">Please fill in the {Object.keys(errors).length === 1 ? 'field' : 'fields'} marked below.</p>}
-  <form method="post" data-track>
-    <section class="card stack">
-      <Field name="question" label="Question" value={values.question} error={errors.question} required maxlength={300} />
-      <Field name="answer" label="Answer" type="textarea" rows={6} value={values.answer} error={errors.answer} required hint="Leave an empty line between paragraphs." />
-      <label class="check"><input type="checkbox" name="published" value="1" checked={values.published} /> Show on the website</label>
-    </section>
-    <div class="savebar">
-      <p>Changes show on the website as soon as you save.</p>
-      <button class="btn primary" type="submit">{isNew ? 'Add question' : 'Save'}</button>
-    </div>
-  </form>
+  <div class="editor">
+    <form method="post" data-track>
+      <section class="card stack">
+        <Field name="question" label="Question" value={values.question} error={errors.question} required maxlength={300} />
+        <Field name="answer" label="Answer" type="textarea" rows={6} value={values.answer} error={errors.answer} required hint="Leave an empty line between paragraphs." />
+        <label class="check"><input type="checkbox" name="published" value="1" checked={values.published} /> Show on the website</label>
+      </section>
+      <SaveBar draftLabel={isNew ? 'Add as draft' : 'Save draft'} publishLabel={isNew ? 'Add & publish' : 'Save & publish'} />
+    </form>
+    <PreviewPane path="/faqs" />
+  </div>
 </Admin>

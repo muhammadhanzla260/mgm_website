@@ -1,0 +1,16 @@
+---
+/** Bottom bar of an edit form: save as a draft, or save and publish in one go. */
+interface Props {
+  draftLabel?: string;
+  publishLabel?: string;
+}
+const { draftLabel = 'Save draft', publishLabel = 'Save & publish' } = Astro.props;
+---
+
+<div class="savebar">
+  <p><strong>Save draft</strong> to check the preview first. Visitors only see changes after you publish.</p>
+  <div class="row">
+    <button class="btn" type="submit" name="then" value="draft">{draftLabel}</button>
+    <button class="btn primary" type="submit" name="then" value="publish">{publishLabel}</button>
+  </div>
+</div>

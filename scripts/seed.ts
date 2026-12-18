@@ -1,4 +1,4 @@
-﻿// Loads the starting content (text from the previous site and its photos in seed/images).
+// Loads the starting content (text from the previous site and its photos in seed/images).
 // Runs only on an empty database. `npm run seed -- --force` wipes content first (never quotes or users).
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -39,6 +39,9 @@ const PHOTOS: Record<string, string> = {
   'faq-event-planning': 'An MGM Fun team member with a clipboard talks with a guest at a park event',
   'led-screen-night': 'The 17 x 10 ft LED screen on a lit truss stage at an evening garden event',
   'led-screen-day': 'The 17 x 10 ft LED screen on a truss stage with speakers on a sunny lawn',
+  'led-screen-stage': 'A large LED screen glowing on a festival stage at sunset',
+  'led-screen-install': 'Crew members in hard hats assembling LED screen panels in a ballroom',
+  'led-screen-crowd': 'A crowd watches a huge LED screen on a lit truss stage at night',
 };
 
 const m: Record<string, Media> = {};
@@ -108,13 +111,14 @@ const PRODUCTS = [
     icon: 'screen' as const,
     accent: 'blue' as const,
     card: 'led-screen-night',
-    hero: 'led-screen-day',
+    hero: 'led-screen-stage',
+    gallery: ['led-screen-crowd', 'led-screen-install', 'led-screen-day'],
   },
 ];
 
 const productIds: Record<string, number> = {};
 for (const [i, p] of PRODUCTS.entries()) {
-  const { card, hero, ...fields } = p;
+  const { card, hero, gallery = [], ...fields } = p as typeof p & { gallery?: string[] };
   const [row] = await db()
     .insert(schema.products)
     .values({ ...fields, cardImageId: m[card].id, heroImageId: m[hero].id, sortOrder: i })
@@ -123,6 +127,7 @@ for (const [i, p] of PRODUCTS.entries()) {
   await db().insert(schema.productImages).values([
     { productId: row.id, mediaId: m[hero].id, sortOrder: 0 },
     { productId: row.id, mediaId: m[card].id, sortOrder: 1 },
+    ...gallery.map((g, j) => ({ productId: row.id, mediaId: m[g].id, sortOrder: j + 2 })),
   ]);
   console.log('product', p.name);
 }
@@ -131,6 +136,7 @@ await db().insert(schema.heroSlides).values([
   { title: 'Human Gyroscope', text: 'A distinctive spinning experience for an unforgettable celebration.', mediaId: m['hero-gyroscope-park'].id, productId: productIds['human-gyroscope-rental'], sortOrder: 0 },
   { title: 'Eurobungee', text: 'High-energy jumping fun and a standout attraction for your guests.', mediaId: m['hero-eurobungee-sunset'].id, productId: productIds['eurobungee-rental'], sortOrder: 1 },
   { title: 'Rock Wall', text: 'A climbing challenge that brings adventure to your event.', mediaId: m['hero-rock-wall-church'].id, productId: productIds['rock-wall-rental'], sortOrder: 2 },
+  { title: 'LED Screen', text: 'A 17 x 10 ft LED screen for events, live shows, and outdoor gatherings.', mediaId: m['led-screen-crowd'].id, productId: productIds['led-screen-rental'], sortOrder: 3 },
 ]);
 
 await db().insert(schema.eventTypes).values([

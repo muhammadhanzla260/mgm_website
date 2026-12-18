@@ -1,25 +1,24 @@
 ---
-import { eq } from 'drizzle-orm';
-import { db, schema } from '../../../db/client';
 import Admin from '../../../layouts/Admin.astro';
-import { moveRow, withFlash } from '../../../lib/admin';
-import { invalidate } from '../../../lib/cache';
+import { withFlash } from '../../../lib/admin';
 import { allProducts } from '../../../lib/content';
+import { moveInDraft, saveDraft } from '../../../lib/drafts';
 import { mediaUrl } from '../../../lib/media';
 import { intOrNull } from '../../../lib/text';
+
+const STATUS = { new: 'Not published', changed: 'Unpublished changes', deleted: 'Will be deleted' } as const;
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const id = intOrNull(form.get('id'));
   const action = form.get('action');
   if (id && (action === 'up' || action === 'down')) {
-    await moveRow(schema.products, id, action);
-    return Astro.redirect(withFlash('/admin/products', 'Order saved.'), 303);
+    await moveInDraft('product', await allProducts(), id, action);
+    return Astro.redirect(withFlash('/admin/products', 'New order saved as a draft. Publish to show it on the website.'), 303);
   }
   if (id && (action === 'show' || action === 'hide')) {
-    await db().update(schema.products).set({ published: action === 'show', updatedAt: new Date() }).where(eq(schema.products.id, id));
-    invalidate();
-    return Astro.redirect(withFlash('/admin/products', action === 'show' ? 'Rental is now on the website.' : 'Rental hidden from the website.'), 303);
+    await saveDraft('product', id, { published: action === 'show' });
+    return Astro.redirect(withFlash('/admin/products', `Saved as a draft: the rental will be ${action === 'show' ? 'shown' : 'hidden'} when you publish.`), 303);
   }
   return Astro.redirect('/admin/products', 303);
 }
@@ -47,7 +46,7 @@ const products = await allProducts();
             <div class="meta">
               <strong>{p.name}</strong>
               <span>
-                <span class:list={['pill', { on: p.published }]}>{p.published ? 'On the website' : 'Hidden'}</span>{' '}
+                {p.status ? <span class:list={['pill', p.status]}>{STATUS[p.status]}</span> : <span class:list={['pill', { on: p.published }]}>{p.published ? 'On the website' : 'Hidden'}</span>}{' '}
                 {p.gallery.length} {p.gallery.length === 1 ? 'photo' : 'photos'} · /{p.slug}
               </span>
             </div>
@@ -60,7 +59,7 @@ const products = await allProducts();
                 <button class="btn small" name="action" value="down" disabled={i === products.length - 1} aria-label={`Move ${p.name} down`}>↓</button>
                 <button class="btn small" name="action" value={p.published ? 'hide' : 'show'}>{p.published ? 'Hide' : 'Show'}</button>
               </form>
-              {p.published && <a class="btn small" href={`/${p.slug}`} target="_blank" rel="noopener">View ↗</a>}
+              <a class="btn small" href={`/${p.slug}?preview=1`} target="_blank" rel="noopener">Preview ↗</a>
             </div>
           </li>
         ))}

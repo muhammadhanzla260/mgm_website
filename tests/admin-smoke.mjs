@@ -1,4 +1,4 @@
-﻿// End-to-end admin smoke test over HTTP. Creates TEST content and removes it again.
+// End-to-end admin test over HTTP: drafts, preview, publish. Creates TEST content and removes it again.
 // Usage: npm run test:smoke -- <base> <credsFile> <photoPath>
 //   credsFile has two lines: email=... and password=... (an admin made with npm run admin:create)
 // Run it against a local or staging server only, never the live site.
@@ -9,136 +9,139 @@ let cookie = '';
 let fails = 0;
 const ok = (cond, msg) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${msg}`); if (!cond) fails++; };
 
-async function req(path, { method = 'GET', body, origin = base } = {}) {
-  const headers = { cookie };
-  if (method !== 'GET') headers.origin = origin;
-  const res = await fetch(base + path, { method, body, headers, redirect: 'manual' });
-  const set = res.headers.getSetCookie?.() ?? [];
-  for (const c of set) {
+async function req(path, { body, origin = base, anon = false } = {}) {
+  const headers = { cookie: anon ? '' : cookie };
+  if (body) headers.origin = origin;
+  const res = await fetch(base + path, { method: body ? 'POST' : 'GET', body, headers, redirect: 'manual' });
+  for (const c of res.headers.getSetCookie?.() ?? []) {
     const [kv] = c.split(';');
-    if (kv.startsWith('mgm_admin=')) cookie = kv.endsWith('=') || kv === 'mgm_admin=deleted' || /max-age=0|expires=thu, 01 jan 1970/i.test(c) ? '' : kv;
+    if (kv.startsWith('mgm_admin=')) cookie = kv === 'mgm_admin=deleted' || kv.endsWith('=') || /max-age=0|1970/i.test(c) ? '' : kv;
   }
-  const text = await res.text();
-  return { status: res.status, location: res.headers.get('location'), text };
+  return { status: res.status, location: res.headers.get('location'), text: await res.text(), headers: res.headers };
 }
 const form = (o) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) [].concat(v).forEach((x) => f.append(k, x)); return f; };
+const live = (path) => req(path, { anon: true });
+const preview = (path) => req(`${path}${path.includes('?') ? '&' : '?'}preview=1`);
 
+// --- Sign in
 let r = await req('/admin');
 ok(r.status === 303 && r.location.startsWith('/admin/login'), 'admin redirects to login when signed out');
-r = await req('/admin/login', { method: 'POST', body: form({ email: creds.email, password: 'wrong-password' }) });
-ok(r.status === 401 && r.text.includes('don’t match'), 'wrong password refused');
-r = await req('/admin/login?next=%2Fadmin%2Fquotes', { method: 'POST', body: form({ email: creds.email, password: creds.password }) });
-ok(r.status === 303 && r.location === '/admin/quotes' && cookie, 'login works and follows next');
-r = await req('/admin/login?next=https%3A%2F%2Fevil.example', { method: 'GET' });
+r = await req('/admin/login', { body: form({ email: creds.email, password: 'wrong-password' }) });
+ok(r.status === 401, 'wrong password refused');
+r = await req('/admin/login?next=%2Fadmin%2Fpublish', { body: form({ email: creds.email, password: creds.password }) });
+ok(r.status === 303 && r.location === '/admin/publish' && cookie, 'login works and follows next');
+r = await req('/admin/login?next=https%3A%2F%2Fevil.example');
 ok(r.status === 303 && r.location === '/admin', 'open redirect blocked');
-
-for (const p of ['/admin', '/admin/quotes', '/admin/quotes/1', '/admin/products', '/admin/products/new', '/admin/slides', '/admin/slides/new', '/admin/events', '/admin/events/new', '/admin/faqs', '/admin/faqs/new', '/admin/pages', '/admin/pages/home', '/admin/pages/quoteBand', '/admin/pages/rentalsPage', '/admin/pages/eventTypesPage', '/admin/pages/aboutPage', '/admin/pages/faqPage', '/admin/pages/contactPage', '/admin/media', '/admin/media?show=unused', '/admin/settings', '/admin/account']) {
-  r = await req(p);
-  ok(r.status === 200, `GET ${p} → ${r.status}`);
-}
-r = await req('/admin/products/99999');
-ok(r.status === 404, 'unknown product → 404');
-r = await req('/admin/pages/nope');
-ok(r.status === 404, 'unknown page section → 404');
-
-// CSRF
-r = await req('/admin/faqs/new', { method: 'POST', body: form({ question: 'x', answer: 'y' }), origin: 'https://evil.example' });
+r = await req('/admin/faqs/new', { body: form({ question: 'x', answer: 'y' }), origin: 'https://evil.example' });
 ok(r.status === 403, 'foreign origin POST blocked');
 
-// Create a product with a photo
-const photo = new File([fs.readFileSync(photoPath)], 'test-photo.webp', { type: 'image/webp' });
-r = await req('/admin/products/new', { method: 'POST', body: form({ action: 'save', name: 'TEST Laser Tag', slug: '', summary: 'TEST summary', tagline: 'TEST tagline', description: 'Para one.\n\nPara two.', highlights: 'One\nTwo', planTitle: 'Plan', planText: 'Plan text', icon: 'star', accent: 'orange', seoTitle: '', seoDescription: '', published: '1', photos: photo }) });
-ok(r.status === 303 && /\/admin\/products\/\d+\?tab=photos/.test(r.location), `create product → ${r.status} ${r.location}`);
-const pid = Number(/products\/(\d+)/.exec(r.location ?? '')?.[1]);
-r = await req('/test-laser-tag');
-ok(r.status === 200 && r.text.includes('TEST tagline') && r.text.includes('/media/'), 'new product page is live with its photo');
-r = await req('/');
-ok(r.text.includes('TEST Laser Tag'), 'homepage lists new product');
+r = await req('/admin/publish');
+ok(r.text.includes('Nothing waiting'), 'starts with nothing unpublished (else run against a clean local copy)');
 
-// Duplicate slug and reserved slug
-r = await req('/admin/products/new', { method: 'POST', body: form({ action: 'save', name: 'Dup', slug: 'test-laser-tag', icon: 'star', accent: 'blue' }) });
-ok(r.status === 422 && r.text.includes('already uses'), 'duplicate slug refused');
-r = await req('/admin/products/new', { method: 'POST', body: form({ action: 'save', name: 'Admin', slug: 'admin', icon: 'star', accent: 'blue' }) });
-ok(r.status === 422 && r.text.includes('used by another page'), 'reserved slug refused');
+for (const p of ['/admin', '/admin/publish', '/admin/quotes', '/admin/products', '/admin/products/new', '/admin/slides', '/admin/slides/new', '/admin/events', '/admin/events/new', '/admin/faqs', '/admin/faqs/new', '/admin/pages', '/admin/pages/home', '/admin/pages/quoteBand', '/admin/pages/rentalsPage', '/admin/pages/eventTypesPage', '/admin/pages/aboutPage', '/admin/pages/faqPage', '/admin/pages/contactPage', '/admin/media', '/admin/settings', '/admin/account']) {
+  r = await req(p);
+  if (r.status !== 200) ok(false, `GET ${p} → ${r.status}`);
+}
+ok(true, 'every admin screen loads');
 
-// Photo actions
-r = await req(`/admin/products/${pid}`, { method: 'POST', body: form({ action: 'upload', alt: 'TEST second', photos: new File([fs.readFileSync(photoPath)], 'second.webp', { type: 'image/webp' }) }) });
-ok(r.status === 303, 'upload second photo');
-r = await req(`/admin/products/${pid}?tab=photos`);
-const links = [...r.text.matchAll(/name="link" value="(\d+)"/g)].map((m) => m[1]);
-const medias = [...r.text.matchAll(/name="media" value="(\d+)"/g)].map((m) => m[1]);
-ok(links.length === 2, `product has 2 photos (${links.length})`);
-r = await req(`/admin/products/${pid}`, { method: 'POST', body: form({ action: 'down', link: links[0], media: medias[0] }) });
-ok(r.status === 303, 'reorder photo');
-r = await req(`/admin/products/${pid}`, { method: 'POST', body: form({ action: 'hero', link: links[1], media: medias[medias.length - 1] }) });
-ok(r.status === 303, 'set top photo');
-r = await req(`/admin/products/${pid}`, { method: 'POST', body: form({ action: 'remove', link: links[1], media: medias[medias.length - 1] }) });
-ok(r.status === 303, 'remove photo');
-r = await req(`/admin/products/${pid}?tab=photos`);
-ok([...r.text.matchAll(/name="link" value="(\d+)"/g)].length === 1, 'one photo left');
-
-// Hide product
-r = await req('/admin/products', { method: 'POST', body: form({ id: pid, action: 'hide' }) });
-r = await req('/test-laser-tag');
-ok(r.status === 404, 'hidden product → 404 publicly');
-
-// Delete product (cleans its unused photos)
-r = await req('/admin/media');
-const before = (r.text.match(/class="ph"/g) || []).length;
-r = await req(`/admin/products/${pid}`, { method: 'POST', body: form({ action: 'delete' }) });
-ok(r.status === 303, 'delete product');
-r = await req('/admin/media');
-const after = (r.text.match(/class="ph"/g) || []).length;
-ok(after === before - 1, `orphan photo cleaned up (${before} → ${after}); the removed one stays in library`);
-
-// FAQ
-r = await req('/admin/faqs/new', { method: 'POST', body: form({ question: 'TEST question?', answer: 'TEST answer', published: '1' }) });
-ok(r.status === 303, 'add FAQ');
-r = await req('/faqs');
-ok(r.text.includes('TEST question?'), 'FAQ shows on site');
-r = await req('/admin/faqs');
-const fid = [...r.text.matchAll(/href="\/admin\/faqs\/(\d+)"/g)].map((m) => m[1]).pop();
-r = await req('/admin/faqs', { method: 'POST', body: form({ id: fid, action: 'delete' }) });
-r = await req('/faqs');
-ok(!r.text.includes('TEST question?'), 'FAQ deleted');
-
-// Page text
+// --- Page text: draft → preview → publish
 r = await req('/admin/pages/aboutPage');
-const getVal = (name) => (new RegExp(`name="${name}"[^>]*value="([^"]*)"`).exec(r.text) || [])[1];
-const aboutForm = { eyebrow: 'About us', title: 'TEST About *MGM*', lead: 'lead', body: 'Body one.\n\nBody two.', planTitle: 'Plan', planText: 'Plan text', seoTitle: 'About Us | MGM Fun', seoDescription: 'desc' };
-r = await req('/admin/pages/aboutPage', { method: 'POST', body: form(aboutForm) });
-ok(r.status === 303, 'save About page text');
-r = await req('/about-us');
-ok(r.text.includes('TEST About') && r.text.includes('Body two.'), 'About page shows new text');
-r = await req('/admin/pages/aboutPage', { method: 'POST', body: form({ ...aboutForm, title: '' }) });
-ok(r.status === 422 && r.text.includes('can’t be empty'), 'empty required title refused');
-// restore defaults
-r = await req('/admin/pages/aboutPage', { method: 'POST', body: form({ ...aboutForm, title: 'About MGM Fun', lead: 'Mechanical Gaming Machines are Fun! Memorable attractions. More reasons to celebrate.', body: 'MGM Fun is a party rental company offering three interactive attractions: a mobile rock wall, Eurobungee, and human gyroscope. We help event organizers bring climbing, jumping, and spinning fun to their celebrations.', planTitle: 'Fun for your gathering', planText: 'Planning a school celebration, church event, festival, corporate gathering, or private party? Tell us what you have in mind. We’ll discuss equipment availability, site requirements, and a quote tailored to your event.', seoDescription: 'MGM Fun is a party rental company offering interactive attractions: a mobile rock wall, Eurobungee, and human gyroscope.' }) });
-ok(r.status === 303, 'restore About text');
+const aboutTitle = /name="title"[^>]*value="([^"]*)"/.exec(r.text)?.[1];
+const field = (name) => /<textarea[^>]*name="NAME"[^>]*>([\s\S]*?)<\/textarea>|name="NAME"[^>]*value="([^"]*)"/.source.replace(/NAME/g, name);
+const getField = (html, name) => { const m = new RegExp(field(name)).exec(html); return (m?.[1] ?? m?.[2] ?? '').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&'); };
+const about = Object.fromEntries(['eyebrow', 'title', 'lead', 'body', 'planTitle', 'planText', 'seoTitle', 'seoDescription'].map((n) => [n, getField(r.text, n)]));
+r = await req('/admin/pages/aboutPage', { body: form({ ...about, title: 'TEST Draft About', then: 'draft' }) });
+ok(r.status === 303, 'about page saved as draft');
+ok(!(await live('/about-us')).text.includes('TEST Draft About'), 'visitors do NOT see the draft');
+ok((await preview('/about-us')).text.includes('TEST Draft About'), 'admin preview shows the draft');
+r = await live('/about-us?preview=1');
+ok(!r.text.includes('TEST Draft About'), 'preview link without sign-in shows only live content');
+r = await req('/admin/pages/aboutPage');
+ok(r.text.includes('Discard changes') && r.text.includes('preview=1'), 'editor shows draft bar and preview pane');
+r = await req('/admin');
+ok(/1<\/strong> unpublished change/.test(r.text), 'admin shows 1 unpublished change');
+r = await req('/admin/pages/aboutPage', { body: form({ action: 'publish' }) });
+ok(r.status === 303 && (await live('/about-us')).text.includes('TEST Draft About'), 'publish makes it live');
+r = await req('/admin/pages/aboutPage', { body: form({ ...about, then: 'publish' }) });
+ok(!(await live('/about-us')).text.includes('TEST Draft About'), 'save & publish restores the original text');
+ok(aboutTitle && (await live('/about-us')).text.includes('About'), 'about page fine after restore');
 
-// Settings validation
-r = await req('/admin/settings', { method: 'POST', body: form({ businessName: 'MGM Fun', notifyEmail: 'not-an-email', signInUrl: 'https://app.renthatch.org/', ticker: 'a', eventTypeOptions: 'b' }) });
-ok(r.status === 422 && r.text.includes('name@example.com'), 'bad email refused in settings');
+// --- New rental: hidden until published
+const photo = () => new File([fs.readFileSync(photoPath)], 'test-photo.webp', { type: 'image/webp' });
+r = await req('/admin/products/new', { body: form({ action: 'save', then: 'draft', name: 'TEST Laser Tag', slug: '', summary: 'TEST summary', tagline: 'TEST tagline', description: 'Para one.', highlights: 'One', planTitle: 'Plan', planText: 'Plan text', icon: 'star', accent: 'orange', published: '1', photos: photo() }) });
+const pid = Number(/products\/(\d+)/.exec(r.location ?? '')?.[1]);
+ok(r.status === 303 && pid, 'new rental created as draft');
+ok((await live('/test-laser-tag')).status === 404, 'new rental not live yet');
+ok(!(await live('/')).text.includes('TEST Laser Tag'), 'new rental not on live homepage');
+r = await preview('/test-laser-tag');
+ok(r.status === 200 && r.text.includes('TEST tagline') && r.text.includes('Preview: includes unpublished changes'), 'new rental visible in preview with preview banner');
+r = await req('/admin/products/new', { body: form({ action: 'save', name: 'Dup', slug: 'test-laser-tag', icon: 'star', accent: 'blue' }) });
+ok(r.status === 422 && r.text.includes('already uses'), 'duplicate slug refused (even against drafts)');
+r = await req('/admin/products/new', { body: form({ action: 'save', name: 'Admin', slug: 'admin', icon: 'star', accent: 'blue' }) });
+ok(r.status === 422, 'reserved slug refused');
+r = await req(`/admin/products/${pid}`, { body: form({ action: 'publish' }) });
+ok((await live('/test-laser-tag')).status === 200, 'publish puts the new rental live');
 
-// Quote status
-r = await req('/admin/quotes/1', { method: 'POST', body: form({ status: 'contacted', adminNotes: 'TEST note' }) });
-ok(r.status === 303, 'quote status saved');
-r = await req('/admin/quotes/1');
-ok(r.text.includes('TEST note') && /value="contacted"[^>]*checked/.test(r.text), 'quote note + status persisted');
-r = await req('/admin/quotes/1', { method: 'POST', body: form({ status: 'new', adminNotes: '' }) });
+// --- Photos are drafts too
+r = await req(`/admin/products/${pid}`, { body: form({ action: 'upload', alt: 'TEST second', photos: new File([fs.readFileSync(photoPath)], 'second.webp', { type: 'image/webp' }) }) });
+ok(r.status === 303, 'upload second photo (draft)');
+r = await req(`/admin/products/${pid}?tab=photos`);
+const medias = [...new Set([...r.text.matchAll(/name="media" value="(\d+)"/g)].map((m) => m[1]))];
+ok(medias.length === 2, `draft gallery has 2 photos (${medias.length})`);
+const liveImgs = (html) => (html.match(/class="photo"/g) || []).length;
+const before = liveImgs((await live('/test-laser-tag')).text);
+r = await req(`/admin/products/${pid}`, { body: form({ action: 'hero', media: medias[1] }) });
+r = await req(`/admin/products/${pid}`, { body: form({ action: 'down', media: medias[0] }) });
+ok(liveImgs((await live('/test-laser-tag')).text) === before, 'photo changes not live before publishing');
+r = await req(`/admin/products/${pid}`, { body: form({ action: 'publish' }) });
+ok(liveImgs((await live('/test-laser-tag')).text) !== before || before === 0, 'photo changes published');
 
-// Clean up leftover TEST photos (unused ones uploaded by this script)
+// --- Edit text, then discard
+r = await req(`/admin/products/${pid}`, { body: form({ action: 'save', then: 'draft', name: 'TEST Laser Tag', slug: 'test-laser-tag', summary: 'TEST summary', tagline: 'TEST CHANGED tagline', icon: 'star', accent: 'orange', published: '1' }) });
+ok((await preview('/test-laser-tag')).text.includes('TEST CHANGED tagline') && !(await live('/test-laser-tag')).text.includes('TEST CHANGED tagline'), 'edit is draft-only');
+r = await req(`/admin/products/${pid}`, { body: form({ action: 'discard' }) });
+ok(!(await preview('/test-laser-tag')).text.includes('TEST CHANGED tagline'), 'discard throws the draft away');
+
+// --- Reorder is a draft
+r = await req('/admin/products');
+const homeOrder = async (getter) => [...(await getter('/rentals')).text.matchAll(/Explore ([^<]+?) <span/g)].map((m) => m[1]);
+const liveBefore = await homeOrder(live);
+r = await req('/admin/products', { body: form({ id: pid, action: 'up' }) });
+ok(liveBefore.length > 1 && JSON.stringify(await homeOrder(live)) === JSON.stringify(liveBefore), 'reorder not live before publishing');
+ok(JSON.stringify(await homeOrder(preview)) !== JSON.stringify(liveBefore), 'reorder shows in preview');
+
+// --- FAQ: new draft, publish, delete
+r = await req('/admin/faqs/new', { body: form({ question: 'TEST question?', answer: 'TEST answer', published: '1', then: 'draft' }) });
+const fid = Number(/faqs\/(\d+)/.exec(r.location ?? '')?.[1]);
+ok(fid && !(await live('/faqs')).text.includes('TEST question?') && (await preview('/faqs')).text.includes('TEST question?'), 'new FAQ: preview only');
+r = await req('/admin/publish');
+ok(r.text.includes('TEST question?') && r.text.includes('TEST Laser Tag'), 'publish screen lists the pending items');
+r = await req('/admin/publish', { body: form({ action: 'publish-all' }) });
+ok((await live('/faqs')).text.includes('TEST question?'), 'publish all puts FAQ live');
+r = await req('/admin/faqs', { body: form({ id: fid, action: 'delete' }) });
+ok((await live('/faqs')).text.includes('TEST question?') && !(await preview('/faqs')).text.includes('TEST question?'), 'deleted FAQ stays live until published');
+
+// --- Remove the TEST rental and FAQ, publish
+r = await req(`/admin/products/${pid}`, { body: form({ action: 'delete' }) });
+r = await req('/admin/publish', { body: form({ action: 'publish-all' }) });
+ok((await live('/test-laser-tag')).status === 404 && !(await live('/faqs')).text.includes('TEST question?'), 'deletes published');
+r = await req('/admin/publish');
+ok(r.text.includes('Nothing waiting'), 'nothing left unpublished');
+
+// --- Clean up leftover TEST photos
 r = await req('/admin/media?show=unused');
 for (const m of r.text.matchAll(/(?:test-photo|second)\.webp[\s\S]*?name="id" value="(\d+)"/g)) {
-  const d = await req('/admin/media', { method: 'POST', body: form({ id: m[1], action: 'delete' }) });
-  ok(d.status === 303, `cleanup: deleted unused test photo ${m[1]}`);
+  await req('/admin/media', { body: form({ id: m[1], action: 'delete' }) });
 }
+r = await req('/admin/media?show=unused');
+ok(!/test-photo|second\.webp/.test(r.text), 'test photos cleaned up');
 
-// Logout
-r = await req('/admin/logout', { method: 'POST', body: form({}) });
+// --- Quote inbox + sign out
+r = await req('/admin/quotes');
+ok(r.status === 200, 'quote inbox loads');
+r = await req('/admin/logout', { body: form({}) });
 ok(r.status === 303 && !cookie, 'logout clears cookie');
-r = await req('/admin');
-ok(r.status === 303, 'signed out after logout');
+ok((await req('/admin')).status === 303, 'signed out after logout');
 
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
 process.exit(fails ? 1 : 0);

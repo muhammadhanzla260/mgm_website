@@ -1,0 +1,38 @@
+---
+/** Shows whether an item has unpublished changes, with Publish and Discard buttons. */
+import type { Change } from '../../lib/drafts';
+
+interface Props {
+  status: Change['status'] | null;
+  /** What the item is called in messages, e.g. "this rental". */
+  noun?: string;
+}
+const { status, noun = 'this page' } = Astro.props;
+const text = {
+  new: `New: ${noun} isn’t on the website yet. Check the preview, then publish it.`,
+  changed: `You have unpublished changes. Visitors still see the old version of ${noun}.`,
+  deleted: `${noun[0].toUpperCase()}${noun.slice(1)} will be deleted when you publish.`,
+};
+---
+
+{
+  status ? (
+    <div class:list={['draftbar', status]} role="status">
+      <p>
+        <strong>{status === 'new' ? 'Not published' : status === 'deleted' ? 'Marked for deletion' : 'Draft'}</strong> · {text[status]}
+      </p>
+      <form method="post" class="row">
+        <button class="btn small" name="action" value="discard" data-confirm={status === 'new' ? `Remove ${noun}? It was never published.` : 'Throw away the unpublished changes?'}>
+          {status === 'new' ? 'Remove' : 'Discard changes'}
+        </button>
+        <button class="btn small primary" name="action" value="publish">
+          {status === 'deleted' ? 'Delete now' : 'Publish'}
+        </button>
+      </form>
+    </div>
+  ) : (
+    <p class="draftbar live" role="status">
+      <span aria-hidden="true">●</span> Published · what you see in the preview is live on the website.
+    </p>
+  )
+}

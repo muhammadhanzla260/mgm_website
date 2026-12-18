@@ -1,28 +1,37 @@
 ﻿---
+import DraftBar from '../../../components/admin/DraftBar.astro';
+import PreviewPane from '../../../components/admin/PreviewPane.astro';
 import SectionForm from '../../../components/admin/SectionForm.astro';
 import Admin from '../../../layouts/Admin.astro';
-import { allMedia, withFlash } from '../../../lib/admin';
-import { readSection, SECTIONS } from '../../../lib/admin-pages';
-import { getSetting, saveSetting } from '../../../lib/settings';
+import { allMedia } from '../../../lib/admin';
+import { ALSO, readSection, SECTIONS } from '../../../lib/admin-pages';
+import { afterSave, draftAction, getDraft, saveDraft } from '../../../lib/drafts';
+import { getSetting } from '../../../lib/settings';
 
 const section = SECTIONS.find((s) => s.key === Astro.params.key);
 if (!section) return Astro.rewrite('/404');
+const back = `/admin/pages/${section.key}`;
 
+// Admin pages run in preview, so this already includes any unpublished draft.
 let values: Record<string, unknown> = await getSetting(section.key);
 let errors: Record<string, string> = {};
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
+  const done = await draftAction(String(form.get('action') ?? ''), 'setting', section.key, back);
+  if (done) return Astro.redirect(done, 303);
   const res = await readSection(section, form, values);
   values = res.value;
   errors = res.errors;
   if (!Object.keys(errors).length) {
-    await saveSetting(section.key, res.value as never);
-    return Astro.redirect(withFlash(`/admin/pages/${section.key}`, `${section.title} saved.`), 303);
+    await saveDraft('setting', section.key, res.value);
+    return Astro.redirect(await afterSave(String(form.get('then') ?? 'draft'), 'setting', section.key, back), 303);
   }
   Astro.response.status = 422;
 }
 const library = await allMedia();
+const status = (await getDraft('setting', section.key)) ? 'changed' : null;
+const also = ALSO[section.key] ?? [];
 ---
 
 <Admin title={section.title} section="pages">
@@ -33,6 +42,30 @@ const library = await allMedia();
       <p>{section.description}</p>
     </div>
   </div>
+  <DraftBar status={status} />
   {Object.keys(errors).length > 0 && <p class="alert" role="alert">Please fix the {Object.keys(errors).length === 1 ? 'field' : 'fields'} marked below.</p>}
-  <SectionForm section={section} values={values} errors={errors} library={library} />
+  <div class="editor">
+    <div>
+      {
+        also.length > 0 && (
+          <section class="card stack" style="margin-bottom:16px">
+            <div>
+              <h2>Also on this page</h2>
+              <p class="help">These parts of the page have their own screens.</p>
+            </div>
+            <div class="also">
+              {also.map((a) => (
+                <a href={a.href}>
+                  <strong>{a.label}</strong>
+                  <span>{a.what} →</span>
+                </a>
+              ))}
+            </div>
+          </section>
+        )
+      }
+      <SectionForm section={section} values={values} errors={errors} library={library} />
+    </div>
+    <PreviewPane path={section.view ?? '/'} />
+  </div>
 </Admin>

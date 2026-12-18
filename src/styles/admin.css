@@ -1,4 +1,4 @@
-﻿/* MGM Fun admin. Plain, large, clear controls; works on a phone. */
+/* MGM Fun admin. Plain, large, clear controls; works on a phone. */
 @import '@fontsource/poppins/latin-400.css';
 @import '@fontsource/poppins/latin-600.css';
 
@@ -169,3 +169,32 @@ dl.kv dd { margin: 0; white-space: pre-wrap; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 input[type='file'] { display: block; width: 100%; padding: 10px; border: 2px dashed #8792aa; border-radius: 10px; background: #fafbfe; font: inherit; }
 .empty { padding: 28px; text-align: center; color: var(--a-muted); background: #fff; border: 1px dashed var(--a-line); border-radius: var(--a-radius); }
+
+/* Drafts, publishing and preview */
+.draftbar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; margin: 0 0 16px; padding: 12px 16px; border-radius: var(--a-radius); background: #fff4e5; border: 1px solid #f5c58a; color: #7a3d00; }
+.draftbar p { margin: 0; }
+.draftbar.new { background: var(--a-blue-soft); border-color: #b5cdf5; color: #173a7a; }
+.draftbar.deleted { background: var(--a-red-soft); border-color: #f1b7b1; color: var(--a-red); }
+.draftbar.live { display: block; background: var(--a-green-soft); border-color: #b9e3c8; color: var(--a-green); font-weight: 600; }
+.pill.changed { background: #fff4e5; color: #9a4d00; }
+.pill.deleted { background: var(--a-red-soft); color: var(--a-red); }
+.pending-bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; padding: 10px 16px; margin: -4px 0 18px; border-radius: var(--a-radius); background: var(--a-navy); color: #fff; }
+.pending-bar p { margin: 0; }
+.pending-bar .btn { min-height: 38px; }
+.editor { display: grid; gap: 24px; align-items: start; }
+.a-main:has(.editor) { max-width: none; }
+.preview { display: none; }
+.preview-open { order: -1; justify-self: start; }
+@media (min-width: 1280px) {
+  .editor { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .preview { display: block; position: sticky; top: 16px; }
+  .preview-open { display: none; }
+}
+.preview-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.preview-bar .btn[aria-pressed='true'] { background: var(--a-navy); border-color: var(--a-navy); color: #fff; }
+.preview-frame { position: relative; height: calc(100vh - 120px); overflow: hidden; border: 1px solid var(--a-line); border-radius: var(--a-radius); background: #fff; }
+.preview-frame[data-size='phone'] { width: min(100%, 390px); margin-inline: auto; }
+.preview-frame iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; }
+.also { display: grid; gap: 8px; }
+.also a { display: flex; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid var(--a-line); border-radius: 10px; background: #fff; text-decoration: none; color: var(--a-ink); }
+.also a span { color: var(--a-muted); font-size: 14px; }

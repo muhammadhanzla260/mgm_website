@@ -1,0 +1,58 @@
+---
+/**
+ * Live preview of a public page including unpublished drafts. Beside the form on wide screens;
+ * on smaller screens a button opens it in a new tab.
+ */
+interface Props {
+  /** Public path, e.g. "/rentals". Null when there is nothing to show yet. */
+  path: string | null;
+  /** Optional element id on the page to scroll to. */
+  anchor?: string;
+}
+const { path, anchor } = Astro.props;
+const src = path ? `${path}${path.includes('?') ? '&' : '?'}preview=1${anchor ? `#${anchor}` : ''}` : null;
+---
+
+{
+  src && (
+    <aside class="preview" aria-label="Preview">
+      <div class="preview-bar">
+        <strong>Preview</strong>
+        <div class="row" role="group" aria-label="Screen size">
+          <button type="button" class="btn small" data-size="desktop" aria-pressed="true">Computer</button>
+          <button type="button" class="btn small" data-size="phone" aria-pressed="false">Phone</button>
+          <a class="btn small" href={src} target="_blank" rel="noopener">Open ↗</a>
+        </div>
+      </div>
+      <div class="preview-frame" data-size="desktop">
+        <iframe src={src} title="Preview of the page with your changes" loading="lazy" />
+      </div>
+      <p class="hint" style="margin:8px 0 0">Shows saved drafts. Save a draft to update it.</p>
+    </aside>
+    <a class="btn preview-open" href={src} target="_blank" rel="noopener">Preview page ↗</a>
+  )
+}
+
+<script>
+  // Scale a full-width page (1280px, or 390px for phone) down to fit the panel.
+  document.querySelectorAll<HTMLElement>('.preview').forEach((pane) => {
+    const box = pane.querySelector<HTMLElement>('.preview-frame')!;
+    const frame = box.querySelector('iframe')!;
+    const fit = () => {
+      const w = box.dataset.size === 'phone' ? 390 : 1280;
+      const scale = Math.min(1, box.clientWidth / w);
+      frame.style.width = `${w}px`;
+      frame.style.height = `${box.clientHeight / scale}px`;
+      frame.style.transform = `scale(${scale})`;
+    };
+    pane.querySelectorAll<HTMLButtonElement>('[data-size]').forEach((b) =>
+      b.addEventListener('click', () => {
+        box.dataset.size = b.dataset.size;
+        pane.querySelectorAll('[data-size]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        fit();
+      }),
+    );
+    new ResizeObserver(fit).observe(box);
+    fit();
+  });
+</script>

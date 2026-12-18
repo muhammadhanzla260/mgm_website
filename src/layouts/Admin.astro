@@ -3,6 +3,7 @@ import '../styles/admin.css';
 import { count, eq } from 'drizzle-orm';
 import { db, schema } from '../db/client';
 import { flashFrom } from '../lib/admin';
+import { pendingChanges } from '../lib/drafts';
 
 interface Props {
   title: string;
@@ -12,10 +13,12 @@ interface Props {
 const { title, section } = Astro.props;
 const user = Astro.locals.user;
 const flash = flashFrom(Astro.url);
+const pending = await pendingChanges();
 const [{ n: newQuotes }] = await db().select({ n: count() }).from(schema.quotes).where(eq(schema.quotes.status, 'new'));
 
 const nav = [
   { id: 'dashboard', href: '/admin', label: 'Dashboard' },
+  { id: 'publish', href: '/admin/publish', label: 'Review & publish', count: pending.length },
   { id: 'quotes', href: '/admin/quotes', label: 'Quote requests', count: newQuotes },
   { sep: true },
   { id: 'products', href: '/admin/products', label: 'Rentals' },
@@ -83,6 +86,19 @@ const nav = [
             <p class="flash" role="status">
               <span aria-hidden="true">✓</span> {flash}
             </p>
+          )
+        }
+        {
+          pending.length > 0 && section !== 'publish' && (
+            <div class="pending-bar" role="status">
+              <p>
+                <strong>{pending.length}</strong> unpublished {pending.length === 1 ? 'change' : 'changes'}. Visitors don’t see {pending.length === 1 ? 'it' : 'them'} yet.
+              </p>
+              <div class="row">
+                <a class="btn small" href="/?preview=1" target="_blank" rel="noopener">Preview site ↗</a>
+                <a class="btn small primary" href="/admin/publish">Review &amp; publish</a>
+              </div>
+            </div>
           )
         }
         <slot />

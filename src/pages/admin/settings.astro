@@ -1,10 +1,12 @@
-﻿---
+---
+import DraftBar from '../../components/admin/DraftBar.astro';
 import SectionForm from '../../components/admin/SectionForm.astro';
 import Admin from '../../layouts/Admin.astro';
 import { allMedia, withFlash } from '../../lib/admin';
 import { readSection, SITE_SECTION } from '../../lib/admin-pages';
 import { mailConfigured, sendMail } from '../../lib/email';
-import { getSetting, saveSetting } from '../../lib/settings';
+import { afterSave, draftAction, getDraft, saveDraft } from '../../lib/drafts';
+import { getSetting } from '../../lib/settings';
 
 let values: Record<string, unknown> = await getSetting('site');
 let errors: Record<string, string> = {};
@@ -12,6 +14,8 @@ let mailError = '';
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
+  const done = await draftAction(String(form.get('action') ?? ''), 'setting', 'site', '/admin/settings');
+  if (done) return Astro.redirect(done, 303);
   if (form.get('action') === 'test-email') {
     const to = String(values.notifyEmail ?? '');
     try {
@@ -31,14 +35,15 @@ if (Astro.request.method === 'POST') {
     values = res.value;
     errors = res.errors;
     if (!Object.keys(errors).length) {
-      await saveSetting('site', res.value as never);
-      return Astro.redirect(withFlash('/admin/settings', 'Settings saved.'), 303);
+      await saveDraft('setting', 'site', res.value);
+      return Astro.redirect(await afterSave(String(form.get('then') ?? 'draft'), 'setting', 'site', '/admin/settings'), 303);
     }
     Astro.response.status = 422;
   }
 }
 const library = await allMedia();
 const mailOk = mailConfigured();
+const status = (await getDraft('setting', 'site')) ? 'changed' : null;
 ---
 
 <Admin title="Site settings" section="settings">
@@ -48,6 +53,7 @@ const mailOk = mailConfigured();
       <p>{SITE_SECTION.description}</p>
     </div>
   </div>
+  <DraftBar status={status} noun="these settings" />
   {Object.keys(errors).length > 0 && <p class="alert" role="alert">Please fix the {Object.keys(errors).length === 1 ? 'field' : 'fields'} marked below.</p>}
   {mailError && <p class="alert" role="alert">{mailError}</p>}
 
@@ -73,5 +79,5 @@ const mailOk = mailConfigured();
     }
   </section>
 
-  <SectionForm section={SITE_SECTION} values={values} errors={errors} library={library} submitLabel="Save settings" />
+  <SectionForm section={SITE_SECTION} values={values} errors={errors} library={library} />
 </Admin>

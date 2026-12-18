@@ -1,4 +1,4 @@
-﻿import { sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import {
   boolean,
   index,
@@ -96,6 +96,8 @@ export const products = pgTable('products', {
   seoTitle: text('seo_title').notNull().default(''),
   seoDescription: text('seo_description').notNull().default(''),
   published: boolean('published').notNull().default(true),
+  /** False until first published from the admin; such rows only show in preview. */
+  live: boolean('live').notNull().default(true),
   sortOrder: integer('sort_order').notNull().default(0),
   ...timestamps,
 });
@@ -122,6 +124,8 @@ export const heroSlides = pgTable('hero_slides', {
   title: text('title').notNull(),
   text: text('text').notNull().default(''),
   productId: integer('product_id').references(() => products.id, { onDelete: 'set null' }),
+  /** False until first published from the admin; such rows only show in preview. */
+  live: boolean('live').notNull().default(true),
   sortOrder: integer('sort_order').notNull().default(0),
   ...timestamps,
 });
@@ -131,6 +135,8 @@ export const eventTypes = pgTable('event_types', {
   title: text('title').notNull(),
   text: text('text').notNull().default(''),
   mediaId: integer('media_id').references(() => media.id, { onDelete: 'set null' }),
+  /** False until first published from the admin; such rows only show in preview. */
+  live: boolean('live').notNull().default(true),
   sortOrder: integer('sort_order').notNull().default(0),
   ...timestamps,
 });
@@ -140,8 +146,20 @@ export const faqs = pgTable('faqs', {
   question: text('question').notNull(),
   answer: text('answer').notNull(),
   published: boolean('published').notNull().default(true),
+  /** False until first published from the admin; such rows only show in preview. */
+  live: boolean('live').notNull().default(true),
   sortOrder: integer('sort_order').notNull().default(0),
   ...timestamps,
+});
+
+/**
+ * Unpublished admin edits, one row per item: key is "<kind>:<id>" (product, slide, event, faq,
+ * setting). Visitors never see them; signed-in admins see them in preview until published.
+ */
+export const drafts = pgTable('drafts', {
+  key: text('key').primaryKey(),
+  data: jsonb('data').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 /** Page text and site settings, one JSON value per key (see src/lib/settings.ts). */

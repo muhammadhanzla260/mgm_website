@@ -1,4 +1,4 @@
-import { asc, desc, eq } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { db, schema } from '../db/client';
 import { invalidate } from './cache';
@@ -6,26 +6,6 @@ import { deleteMedia, saveUpload } from './media';
 import { intOrNull, str } from './text';
 
 type Orderable = PgTable & { id: PgColumn; sortOrder: PgColumn };
-
-/** Moves a row one place up or down by swapping sort orders, then renumbers 0..n. */
-export async function moveRow(table: Orderable, id: number, dir: 'up' | 'down', scope?: { column: PgColumn; value: number }) {
-  const q = db().select({ id: table.id, sortOrder: table.sortOrder }).from(table as PgTable);
-  const rows = (await (scope ? q.where(eq(scope.column, scope.value)) : q).orderBy(asc(table.sortOrder), asc(table.id))) as {
-    id: number;
-    sortOrder: number;
-  }[];
-  const i = rows.findIndex((r) => r.id === id);
-  const j = dir === 'up' ? i - 1 : i + 1;
-  if (i < 0 || j < 0 || j >= rows.length) return;
-  [rows[i], rows[j]] = [rows[j], rows[i]];
-  for (const [n, r] of rows.entries()) {
-    await db()
-      .update(table as PgTable)
-      .set({ sortOrder: n } as never)
-      .where(eq(table.id, r.id));
-  }
-  invalidate();
-}
 
 export async function nextSortOrder(table: Orderable) {
   const rows = (await db().select({ s: table.sortOrder }).from(table as PgTable)) as { s: number }[];
@@ -57,12 +37,13 @@ export async function mediaUsage(): Promise<Map<number, string[]>> {
     if (!list.includes(where)) list.push(where);
     use.set(id, list);
   };
-  const [products, links, slides, events, settingRows] = await Promise.all([
+  const [products, links, slides, events, settingRows, draftRows] = await Promise.all([
     db().select().from(s.products),
     db().select().from(s.productImages),
     db().select().from(s.heroSlides),
     db().select().from(s.eventTypes),
     db().select().from(s.settings),
+    db().select().from(s.drafts),
   ]);
   for (const p of products) {
     add(p.cardImageId, `${p.name} (card)`);
@@ -74,6 +55,12 @@ export async function mediaUsage(): Promise<Map<number, string[]>> {
   for (const r of settingRows) {
     const v = r.value as { heroImageId?: number | null };
     if (v && typeof v.heroImageId === 'number') add(v.heroImageId, `${PAGE_NAMES[r.key] ?? r.key} page photo`);
+  }
+  // Photos picked in unpublished drafts count as used too.
+  for (const r of draftRows) {
+    const d = r.data as Record<string, unknown>;
+    for (const k of ['mediaId', 'cardImageId', 'heroImageId']) if (typeof d[k] === 'number') add(d[k] as number, 'Unpublished change');
+    if (Array.isArray(d.gallery)) for (const id of d.gallery) add(id as number, 'Unpublished change');
   }
   return use;
 }

@@ -26,7 +26,8 @@ const pre = Astro.url.searchParams.get('equipment');
 const preProduct = products.find((p) => p.slug === pre);
 if (preProduct) values.equipment = [preProduct.name];
 
-if (Astro.request.method === 'POST') {
+// Previews never send real quote requests.
+if (Astro.request.method === 'POST' && !Astro.locals.preview) {
   const form = await Astro.request.formData();
   values = readQuote(form, names);
   if (String(form.get('website') ?? '') !== '') {

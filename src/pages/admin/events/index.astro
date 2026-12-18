@@ -1,9 +1,8 @@
 ---
-import { eq } from 'drizzle-orm';
-import { db, schema } from '../../../db/client';
+import StatusPill from '../../../components/admin/StatusPill.astro';
 import Admin from '../../../layouts/Admin.astro';
-import { moveRow, withFlash } from '../../../lib/admin';
-import { invalidate } from '../../../lib/cache';
+import { withFlash } from '../../../lib/admin';
+import { deleteItem, moveInDraft } from '../../../lib/drafts';
 import { eventTypes } from '../../../lib/content';
 import { mediaUrl } from '../../../lib/media';
 import { intOrNull } from '../../../lib/text';
@@ -13,13 +12,12 @@ if (Astro.request.method === 'POST') {
   const id = intOrNull(form.get('id'));
   const action = form.get('action');
   if (id && (action === 'up' || action === 'down')) {
-    await moveRow(schema.eventTypes, id, action);
-    return Astro.redirect(withFlash('/admin/events', 'Order saved.'), 303);
+    await moveInDraft('event', await eventTypes(), id, action);
+    return Astro.redirect(withFlash('/admin/events', 'New order saved as a draft. Publish to show it on the website.'), 303);
   }
   if (id && action === 'delete') {
-    await db().delete(schema.eventTypes).where(eq(schema.eventTypes.id, id));
-    invalidate();
-    return Astro.redirect(withFlash('/admin/events', 'Event type deleted.'), 303);
+    await deleteItem('event', id);
+    return Astro.redirect(withFlash('/admin/events', 'Marked for deletion. It disappears from the website when you publish.'), 303);
   }
   return Astro.redirect('/admin/events', 303);
 }
@@ -44,7 +42,7 @@ const events = await eventTypes();
             {e.media ? <img class="thumb" src={mediaUrl(e.media, 480)} alt="" width="88" height="66" loading="lazy" /> : <span class="thumb" />}
             <div class="meta">
               <strong>{e.title}</strong>
-              <span>{e.text.slice(0, 90)}{e.text.length > 90 ? '…' : ''}</span>
+              <span><StatusPill status={e.status} /> {e.text.slice(0, 90)}{e.text.length > 90 ? '…' : ''}</span>
             </div>
             <div class="actions">
               <a class="btn small primary" href={`/admin/events/${e.id}`}>Edit</a>
